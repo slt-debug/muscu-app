@@ -426,3 +426,102 @@ button.sc:disabled { cursor: default; outline: none; }
 .supp-form .err { color: var(--bad); margin: 0; }
 .grow { flex: 1; min-width: 0; }
 @media (max-width: 600px) { .supp-f3 { grid-template-columns: 1fr 1fr; } .supp-f3 .field:first-child { grid-column: 1 / -1; } }
+
+/* Corps › Sommeil (v89) */
+.sl-head { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 4px 4px; }
+.sl-head b { font-size: 18px; }
+.sl-head small, .sl-night small, .sl-note small, .sl-ph small { color: var(--ink-2); font-size: 12px; }
+.sl-night.old { opacity: .75; }
+.sl-night .sub { margin: 4px 0 8px; }
+.sl-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.sl-big b { font-size: 34px; font-variant-numeric: tabular-nums; }
+.sl-big span, .sl-cor b { font-size: 13px; font-weight: 600; }
+.sl-big .down, .sl-cor .down { color: var(--goal-ink); }
+.sl-big .up, .sl-cor .up { color: var(--good); }
+.sl-bar { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; }
+.sl-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+.sl-legend b { display: block; font-size: 14px; color: var(--ink); }
+.sl-legend i, .sl-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.sl-hyp-box { border-top: 1px solid var(--grid); margin-top: 12px; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sl-hyp-row { display: flex; gap: 6px; }
+.sl-lanes { display: grid; width: 56px; flex: none; font-size: 10px; color: var(--muted); text-align: right; align-items: center; }
+.sl-hyp-area { flex: 1; position: relative; border-radius: 4px; background: repeating-linear-gradient(to bottom, var(--field) 0 calc(var(--lane) - 1px), var(--card) calc(var(--lane) - 1px) var(--lane)); }
+.sl-hyp-area span { position: absolute; border-radius: 2px; }
+.sl-ticks { position: relative; height: 14px; margin-left: 62px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sl-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.sl-miss { background: var(--warn-bg, #fdf1dc); border: 1px solid var(--warn-line); color: var(--warn-ink, #7a4a00); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.sl-miss b { font-size: 16px; }
+.sl-miss .btn { text-align: center; text-decoration: none; }
+.sl-notes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.sl-notes button, .sl-tags button { border: 1px solid var(--axis); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; border-radius: 10px; }
+.sl-notes button { height: 44px; font-size: 17px; }
+.sl-notes button.on, .sl-tags button.on { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.sl-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin: 2px 0 10px; }
+.sl-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.sl-tags button { min-height: 36px; padding: 0 12px; border-radius: 99px; font-size: 14px; font-weight: 600; }
+.sl-note small.ok { color: var(--good); }
+.sl-stack-wrap { display: flex; flex-direction: column; gap: 4px; }
+.sl-stack { position: relative; display: grid; gap: 8px; align-items: end; border-bottom: 1px solid var(--axis); }
+.sl-col { display: flex; flex-direction: column; justify-content: flex-end; gap: 1px; height: 100%; }
+.sl-col span:first-child { border-radius: 2px 2px 0 0; }
+.sl-goal { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--series-2); }
+.sl-lbls { display: grid; gap: 8px; font-size: 11px; color: var(--muted); text-align: center; }
+.sl-ph .sl-ph-val { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.sl-ph .sl-ph-val b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.sl-badge { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 99px; background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); white-space: nowrap; }
+.sl-badge.out { background: var(--warn-bg, #fdf1dc); color: var(--warn-ink, #7a4a00); }
+.sl-ph-chart { position: relative; display: grid; gap: 4px; align-items: end; border-bottom: 1px solid var(--axis); }
+.sl-band { position: absolute; left: 0; right: 0; background: var(--field); }
+.sl-pbar { position: relative; border-radius: 2px 2px 0 0; }
+.sl-avg { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ink-2); }
+.sl-cor { display: flex; flex-direction: column; gap: 12px; }
+.sl-cor-row { display: flex; flex-direction: column; gap: 4px; }
+.sl-cor-row > .row span { font-weight: 600; }
+.sl-cor-row small { color: var(--muted); font-size: 12px; }
+.sl-cor-track { height: 4px; border-radius: 2px; background: var(--field); }
+.sl-cor-track span { display: block; height: 4px; border-radius: 2px; }
+.sl-cor-track .up { background: var(--good); } .sl-cor-track .down { background: var(--bad); }
+.sl-cor-foot { border-top: 1px solid var(--grid); padding-top: 8px; margin: 0; }
+.sl-link { display: block; padding: 6px 4px 16px; font-weight: 600; font-size: 14px; }
+.sl-goal-set { gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); }
+.sl-goal-set small { display: block; color: var(--ink-2); font-size: 12px; }
+.sl-goal-set select { min-height: 40px; font: inherit; border-radius: 10px; border: 1px solid var(--axis); background: var(--field); color: var(--ink); padding: 0 8px; }
+/* Dashboard : rubrique Sommeil en grand (maquette Sommeil 2) */
+.corps-seg.p3 { grid-template-columns: 1fr 1fr 1fr; width: 390px; }
+.sl-dhead { gap: 16px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.sl-dhead .corps-head { margin-bottom: 0; }
+.sl-dhead .grow { flex: 1; }
+.sl-per { display: flex; gap: 4px; }
+.sl-per button { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--axis); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sl-per button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.sl-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 900px) { .sl-tiles { grid-template-columns: 1fr 1fr; } }
+.sl-up { color: var(--good); } .sl-down { color: var(--goal-ink); } .sl-warn { color: var(--warn); }
+.sl-h { margin: 22px 0 8px; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sl-h h2 { margin: 0; }
+.sl-nav { gap: 8px; align-items: center; }
+.sl-nav b { min-width: 230px; text-align: center; font-size: 14px; }
+.sl-dhyp .sl-lanes { width: 70px; font-size: 12px; }
+.sl-dhyp .sl-ticks { margin-left: 76px; font-size: 12px; height: 18px; }
+.sl-facts { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--grid); margin-top: 10px; padding-top: 10px; }
+.sl-facts b { color: var(--ink); }
+.sl-facts .sl-full { flex: 1 1 100%; }
+.sl-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); align-items: center; }
+.sl-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.sl-key i.goal { width: 16px; height: 0; border-top: 1px dashed var(--series-2); border-radius: 0; vertical-align: 3px; }
+.sl-sess { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: transparent; }
+.sl-sess.on { background: var(--ink); }
+.sl-key i.sl-sess { width: 8px; height: 8px; border-radius: 4px; }
+.sl-ph small { display: block; }
+.sl-bottom { margin-top: 22px; align-items: start; }
+.sl-bottom h2 { margin: 0 0 8px; }
+.sl-reg { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sl-reg-row { display: flex; align-items: center; gap: 8px; }
+.sl-reg-row > span:first-child { width: 52px; flex: none; }
+.sl-reg-track { flex: 1; position: relative; height: 10px; background: var(--field); border-radius: 3px; }
+.sl-reg-track span { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #378ADD; }
+.sl-reg-track span.we { background: #AFA9EC; }
+.sl-reg-axis { display: flex; justify-content: space-between; margin-left: 60px; color: var(--muted); }
+.sl-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #378ADD; vertical-align: -1px; }
+.sl-sw.we { background: #AFA9EC; }
+.sub.small { font-size: 12.5px; }

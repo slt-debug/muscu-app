@@ -80,7 +80,8 @@ function validGoals(g) {
     if (!s || typeof s !== 'object' || !['withings', 'manuel'].includes(s.poids) || !['withings', 'manuel', 'off'].includes(s.pas)) return false;
     if ('sommeil' in s && !['withings', 'sante', 'off'].includes(s.sommeil)) return false; // v86, 'sante' v88 : réglé sur l'iPhone
   }
-  return Object.keys(g).every(k => ['poids', 'pas', 'depart', 'sources'].includes(k));
+  if ('sommeil' in g && !(Number.isInteger(g.sommeil) && g.sommeil >= 240 && g.sommeil <= 720)) return false; // objectif de sommeil en minutes (v89)
+  return Object.keys(g).every(k => ['poids', 'pas', 'depart', 'sources', 'sommeil'].includes(k));
 }
 // Rappel mensurations (reminders.json, clé mensurations) : mêmes réglages que l'iPhone.
 function validReminder(r) {
@@ -129,6 +130,7 @@ async function localApi(path, opt = {}) {
     if (path === '/api/goals') return (await readJson('goals.json', {})).data || {};
     if (path === '/api/withings') return (await readJson('withings.json', {})).data || {};
     if (path === '/api/supplements') return (await readJson('supplements.json', null)).data || { items: {}, log: {} };
+    if (path === '/api/sleep') return (await readJson('sleep.json', null)).data || { nights: {} }; // nuits et notes du réveil, écrites par l'iPhone
   } else {
     if (path === '/api/supplements') {
       if (!validSupp(body)) throw new Error('compléments invalides');

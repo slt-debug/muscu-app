@@ -7,7 +7,7 @@
 // On recharge alors une fois tous les fichiers en contournant le cache ; sinon, message plutôt que page blanche.
 (() => {
   const ok = typeof rangeAt === 'function' && typeof perSetPlan === 'function' && typeof SET_MODES !== 'undefined'
-    && typeof TEMPLATES !== 'undefined' && typeof mergeData === 'function' && typeof CATALOG !== 'undefined' && typeof LIBRARY !== 'undefined' && typeof checkAccess === 'function' && typeof pingUsage === 'function' && typeof adherenceWeek === 'function' && typeof kgForReps === 'function' && typeof isPerso === 'function' && typeof setVolume === 'function' && typeof progApply === 'function' && typeof suppMerge === 'function' && typeof suppDue === 'function';
+    && typeof TEMPLATES !== 'undefined' && typeof mergeData === 'function' && typeof CATALOG !== 'undefined' && typeof LIBRARY !== 'undefined' && typeof checkAccess === 'function' && typeof pingUsage === 'function' && typeof adherenceWeek === 'function' && typeof kgForReps === 'function' && typeof isPerso === 'function' && typeof setVolume === 'function' && typeof progApply === 'function' && typeof suppMerge === 'function' && typeof suppDue === 'function' && typeof sleepCorrelations === 'function' && typeof sleepStack === 'function';
   const FLAG = 'muscu.dash.refetch';
   let tried = false;
   try { tried = sessionStorage.getItem(FLAG) === '1'; if (ok) sessionStorage.removeItem(FLAG); else sessionStorage.setItem(FLAG, '1'); } catch { /* stockage indisponible */ }
@@ -140,7 +140,7 @@ async function load() {
     if (acc) pingUsage(`dashboard/${usageLabel(acc.hash)}`, `${(document.querySelector('script[src*="app.js?v="]')?.src.match(/v=(\w+)/) || [])[1] || ''} · ${deviceKind()}`);
     const [d, p, a, r, g, w] = await Promise.all([api('/api/data'), api('/api/programs').catch(() => null), api('/api/activity').catch(() => null), api('/api/reminders').catch(() => null),
       api('/api/goals').catch(() => null), api('/api/withings').catch(() => null)]);
-    await loadSupp();
+    await Promise.all([loadSupp(), loadSleep()]);
     data = { sessions: d.sessions || {}, body: d.body || {} };
     goals = g; wStatus = w;
     steps = a?.days || {};
@@ -941,10 +941,10 @@ let supp = { items: {}, log: {} }, suppOk = false, suppErr = '', suppQueue = Pro
 function setCorpsSub(sub) {
   try { localStorage.setItem(CORPS_KEY, sub); } catch { /* stockage indisponible */ }
   const a = document.querySelector('#tabs a[data-tab="body"]');
-  if (a) a.href = sub === 'nutrition' ? '#/corps/nutrition' : '#/corps';
+  if (a) a.href = sub === 'nutrition' ? '#/corps/nutrition' : sub === 'sommeil' ? '#/corps/sommeil' : '#/corps';
 }
 const corpsHead = cur => h('div', { class: 'row corps-head' }, h('h2', {}, 'Corps'),
-  h('nav', { class: 'corps-seg', 'aria-label': 'Rubrique' }, [['mesures', '#/corps', 'Mesures'], ['nutrition', '#/corps/nutrition', 'Nutrition']].map(([k, href, t]) =>
+  h('nav', { class: `corps-seg${sleepShown() ? ' p3' : ''}`, 'aria-label': 'Rubrique' }, [['mesures', '#/corps', 'Mesures'], ['nutrition', '#/corps/nutrition', 'Nutrition'], ...(sleepShown() ? [['sommeil', '#/corps/sommeil', 'Sommeil']] : [])].map(([k, href, t]) =>
     h('a', { href, class: k === cur ? 'on' : null, 'aria-current': k === cur ? 'page' : null }, t))));
 async function loadSupp() {
   try {
@@ -1719,6 +1719,106 @@ function viewProgramHistory() {
 
 // ---------- Connexion au dépôt de données ----------
 // Les mêmes réglages que l'iPhone (compte, dépôt, jeton), vérifiés auprès de GitHub puis gardés dans ce navigateur.
+// ---------- Corps › Sommeil (maquette Sommeil 2, v89) ----------
+// Lecture seule de sleep.json (nuits importées par l'iPhone, notes « Mon réveil ») ; calculs et graphiques partagés
+// avec l'iPhone dans sleep.js. Seul l'objectif de sommeil (goals.json sommeil, en minutes) se règle ici.
+let sleepDoc = { nights: {}, notes: {} }, sleepErr = '', sleepPer = 14, sleepIdx = 0;
+async function loadSleep() {
+  try { const r = await api('/api/sleep'); sleepDoc = { nights: r.nights || {}, notes: r.notes || {}, inbox: r.inbox || null }; sleepErr = ''; }
+  catch (e) { sleepErr = e.message; }
+}
+const sleepSrc = () => goals?.sources?.sommeil || (wStatus?.connected ? 'withings' : 'off');
+const sleepShown = () => sleepSrc() !== 'off' && Object.keys(sleepDoc.nights || {}).length > 0;
+const sleepGoal = () => goals?.sommeil || SLEEP_GOAL_DEF;
+const nb = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+function sleepGoalForm() {
+  const sel = h('select', {}, Array.from({ length: 13 }, (_, i) => 360 + i * 15).map(m => h('option', { value: String(m), selected: m === sleepGoal() }, sleepHm(m))));
+  return h('div', { class: 'editbox' },
+    h('div', { class: 'row' }, h('label', { class: 'row' }, h('span', { class: 'sub' }, 'Objectif de sommeil par nuit'), sel),
+      h('button', { class: 'btn small', onclick: () => saveGoals({ sommeil: Number(sel.value) }, viewSleep) }, 'Enregistrer')),
+    h('div', { class: 'sub' }, editMsg || '7 à 9 h conseillées chez l\'adulte. Le même objectif sert sur l\'iPhone.'));
+}
+function viewSleep() {
+  setTab('body'); setCorpsSub('sommeil');
+  const nights = sleepDoc.nights, d0 = today(), goal = sleepGoal(), per = sleepPer;
+  const keys = Object.keys(nights).sort();
+  const days = Array.from({ length: per }, (_, i) => addDays(d0, i - per + 1));
+  const list = sleepRange(nights, days[0], d0), prev = sleepRange(nights, addDays(days[0], -per), addDays(days[0], -1));
+  const W3 = d => JOURS[parseYmd(d).getDay()].slice(0, 3);
+  const label = d => per > 14 ? String(parseYmd(d).getDate()) : `${W3(d)} ${parseYmd(d).getDate()}`;
+  const avg = list.length ? list.reduce((a, n) => a + sleepM(n.total), 0) / list.length : null;
+  const last7 = sleepRange(nights, addDays(d0, -6), d0);
+  const debt = last7.reduce((a, n) => a + Math.max(0, goal - sleepM(n.total)), 0);
+  const reg = sleepRegularity(list), regPrev = sleepRegularity(prev);
+  const staged = list.filter(n => n.deep != null);
+  const drPct = staged.length ? Math.round(staged.reduce((a, n) => a + sleepM(n.deep) + sleepM(n.rem), 0) / staged.reduce((a, n) => a + sleepM(n.total), 0) * 100) : null;
+  const noteVals = list.map(n => sleepDoc.notes?.[n.d]?.n).filter(v => v != null);
+  const noteAvg = noteVals.length ? noteVals.reduce((a, v) => a + v, 0) / noteVals.length : null;
+  const sessDates = new Set(liveSessions().filter(r => setsDone(r) > 0).map(r => r.date));
+  // Déroulé : nuit choisie avec ‹ ›, la plus récente d'abord.
+  sleepIdx = Math.max(0, Math.min(sleepIdx, keys.length - 1));
+  const hd = keys[keys.length - 1 - sleepIdx], hn = { d: hd, ...nights[hd] };
+  const usualW = (() => { const w = keys.slice(-30).map(k => nights[k].wakeups).filter(x => x != null); return w.length ? w.reduce((a, v) => a + v, 0) / w.length : null; })();
+  const pd = addDays(hd, -1);
+  const last = nights[keys[keys.length - 1]];
+  const srcTxt = last.src === 'sante' ? `◆ Raccourci Santé${last.recvAt ? ` · dernière nuit reçue ${fmtDate(ymd(new Date(last.recvAt)))} ${fmtHour(last.recvAt)}` : ''}` : `⚖ Withings${last.model ? ` (${last.model})` : ''}`;
+  // Régularité : barres du coucher au lever, de 21 h à 9 h, 14 dernières nuits de la période.
+  const regRows = list.slice(-14).filter(n => n.start && n.end).map(n => {
+    const b = sleepBedMin(n) - 540, dur = (n.end - n.start) / 60e3, we = [0, 6].includes(parseYmd(n.d).getDay());
+    return h('div', { class: 'sl-reg-row' }, h('span', {}, label(n.d)),
+      h('span', { class: 'sl-reg-track', title: `${label(n.d)} : ${sleepClock(n.start)} → ${sleepClock(n.end)}` },
+        h('span', { class: we ? 'we' : '', style: `left:${Math.max(0, b / 720 * 100)}%;width:${Math.min(100, dur / 720 * 100)}%` })));
+  });
+  const tiles = [
+    tile('Durée moyenne', avg != null ? sleepHm(avg) : '–', avg != null ? h('span', { class: avg < goal ? 'sl-down' : 'sl-up' }, `${avg < goal ? '−' : '+'}${sleepHm(Math.abs(avg - goal))} vs objectif ${sleepHm(goal)}`) : 'aucune nuit sur la période'),
+    tile('Dette de sommeil (7 j)', sleepHm(debt), debt ? h('span', { class: 'sl-warn' }, `à rattraper, sur ${nb(last7.length, 'nuit')}`) : 'aucune, objectif tenu'),
+    tile('Régularité du coucher', reg != null ? `± ${Math.round(reg)} min` : '–', reg == null ? 'à partir de 3 nuits' : regPrev == null ? 'écart type des heures de coucher' : h('span', { class: reg <= regPrev ? 'sl-up' : 'sl-warn' }, `${reg <= regPrev ? 'mieux' : 'moins bien'} que les ${per} jours d'avant`)),
+    tile('Profond + paradoxal', drPct != null ? `${drPct} %` : '–', 'de la nuit'),
+    tile('Ressenti au réveil', noteAvg != null ? `${noteAvg.toFixed(1).replace('.', ',')} / 5` : '–', noteAvg != null ? `noté sur ${nb(noteVals.length, 'nuit')} (iPhone)` : 'noté sur l\'iPhone, Mon réveil'),
+  ];
+  const cycles = sleepCycles(hn);
+  mount(
+    h('div', { class: 'row sl-dhead' }, corpsHead('sommeil'), h('span', { class: 'grow' }),
+      h('span', { class: 'sub' }, srcTxt),
+      h('div', { class: 'sl-per', role: 'group', 'aria-label': 'Période' }, [[7, '7 j'], [14, '14 j'], [30, '30 j']].map(([v, t]) =>
+        h('button', { type: 'button', class: v === per ? 'on' : '', 'aria-pressed': String(v === per), onclick: () => { sleepPer = v; viewSleep(); } }, t)))),
+    sleepErr ? h('div', { class: 'card sub err' }, `Nuits illisibles : ${sleepErr}. Actualiser pour réessayer.`) : null,
+    h('div', { class: 'tiles sl-tiles' }, tiles),
+    h('div', { class: 'row between sl-h' }, h('span', {}, h('span', { class: 'sub' }, `Objectif ${sleepHm(goal)} par nuit `), editLink('sommeil', 'Modifier l\'objectif', viewSleep))),
+    editing === 'sommeil' ? h('div', { class: 'card' }, sleepGoalForm()) : null,
+    h('div', { class: 'row between sl-h' }, h('h2', {}, 'Déroulé de la nuit'),
+      h('div', { class: 'row sl-nav' },
+        h('button', { class: 'btn small secondary', 'aria-label': 'Nuit précédente', disabled: sleepIdx >= keys.length - 1, onclick: () => { sleepIdx++; viewSleep(); } }, '‹'),
+        h('b', {}, `Nuit du ${JOURS[parseYmd(pd).getDay()]} ${parseYmd(pd).getDate()} au ${JOURS[parseYmd(hd).getDay()]} ${parseYmd(hd).getDate()}`),
+        h('button', { class: 'btn small secondary', 'aria-label': 'Nuit suivante', disabled: sleepIdx <= 0, onclick: () => { sleepIdx--; viewSleep(); } }, '›'))),
+    h('div', { class: 'card sl-dhyp' },
+      hn.hyp?.s?.length ? sleepHypno(hn, 36) : h('p', { class: 'sub' }, 'Pas de déroulé pour cette nuit.'),
+      h('div', { class: 'sl-facts' },
+        h('span', {}, 'Sommeil ', h('b', {}, sleepHm(sleepM(hn.total)))),
+        h('span', {}, 'Coucher ', h('b', {}, sleepClock(hn.start))), h('span', {}, 'Lever ', h('b', {}, sleepClock(hn.end))),
+        hn.latency != null ? h('span', {}, 'Endormissement ', h('b', {}, sleepHm(sleepM(hn.latency)))) : null,
+        cycles != null ? h('span', {}, 'Cycles ', h('b', {}, String(cycles))) : null,
+        hn.wakeups != null ? h('span', {}, 'Réveils ', h('b', {}, String(hn.wakeups))) : null,
+        sleepDoc.notes?.[hd]?.n ? h('span', {}, 'Ressenti ', h('b', {}, `${sleepDoc.notes[hd].n} / 5`)) : null,
+        h('span', { class: 'sl-full' }, sleepHypNote(hn, usualW)))),
+    h('div', { class: 'row between sl-h' }, h('h2', {}, 'Phases par nuit'),
+      h('span', { class: 'sl-key' }, SLEEP_PH.map(p => h('span', {}, h('i', { style: `background:${p[2]}` }), p[1])),
+        h('span', {}, h('i', { class: 'goal' }), `objectif ${sleepHm(goal)}`), h('span', {}, h('i', { class: 'sl-sess on' }), 'séance la veille'))),
+    h('div', { class: 'card' }, sleepStack(days.map(d => ({ d, n: nights[d] })), 200, goal, label, d => sessDates.has(addDays(d, -1))),
+      list.length ? null : h('p', { class: 'sub' }, 'Aucune nuit sur cette période.')),
+    staged.length ? [
+      h('div', { class: 'row between sl-h' }, h('h2', {}, 'Chaque phase dans le temps'), h('span', { class: 'sub' }, 'zone grise : fourchette habituelle chez l\'adulte · pointillé : ta moyenne · barre foncée : hors fourchette')),
+      h('div', { class: 'grid2' }, SLEEP_PH.map(ph => sleepPhaseCard(list, ph, 110, true))),
+    ] : null,
+    h('div', { class: 'grid2 sl-bottom' },
+      h('div', {}, h('h2', {}, 'Régularité : coucher et lever'),
+        h('div', { class: 'card sl-reg' }, regRows.length ? regRows : h('p', { class: 'sub' }, 'Aucune nuit sur cette période.'),
+          h('div', { class: 'sl-reg-axis' }, ['21 h', '23 h', '1 h', '3 h', '5 h', '7 h', '9 h'].map(t => h('span', {}, t))),
+          h('div', { class: 'sub small' }, h('i', { class: 'sl-sw' }), ' semaine · ', h('i', { class: 'sl-sw we' }), ' week-end'))),
+      h('div', {}, h('h2', {}, 'Ce qui change tes nuits'),
+        sleepCorCard(sleepRange(nights, addDays(d0, -29), d0), { notes: sleepDoc.notes || {}, sessions: sessDates, steps: Object.fromEntries(Object.entries(steps || {}).filter(([, x]) => x?.pas != null).map(([d, x]) => [d, x.pas])) }))));
+}
+
 function viewLogin(msg) {
   document.body.classList.add('logged-out');
   const f = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
@@ -1776,7 +1876,7 @@ function render() {
   window.scrollTo(0, 0);
   switch (parts[0]) {
     case 'seances': return parts[1] ? viewSessionEdit(parts[1]) : viewSessions();
-    case 'corps': return parts[1] === 'nutrition' ? viewNutrition() : viewBody();
+    case 'corps': return parts[1] === 'nutrition' ? viewNutrition() : parts[1] === 'sommeil' && sleepShown() ? viewSleep() : viewBody();
     case 'exercices': return viewExercises(parts[1]);
     case 'programme': return parts[1] === 'modifier' ? viewProgramEdit() : parts[1] === 'historique' ? viewProgramHistory() : viewProgram();
     case 'vue': return viewOverview();

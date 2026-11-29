@@ -114,4 +114,157 @@ function sleepNights(samples, minDate) {
   }
   return nights;
 }
-if (typeof module !== 'undefined') module.exports = { sleepPhase, sleepWhen, parseSleepCsv, sleepNights, sleepYmd };
+
+// ---------- Rubrique Corps › Sommeil (v89), mêmes calculs sur l'iPhone et le dashboard ----------
+// Objectif de sommeil : goals.json sommeil (minutes), 7 h par défaut (bas de la plage 7-9 h conseillée à l'adulte).
+const SLEEP_GOAL_DEF = 420;
+// Phases : clé de la nuit, nom, couleur, rôle, fourchette habituelle chez l'adulte en minutes (nuit de 7 h environ :
+// profond 13-23 %, paradoxal 20-25 %, léger 50-60 %, éveillé moins de 5 %), true si c'est le haut qui est hors norme.
+const SLEEP_PH = [
+  ['deep', 'Profond', '#185FA5', 'Récupération physique', [54, 96], false],
+  ['rem', 'Paradoxal', '#7F77DD', 'Mémoire, émotions', [84, 108], false],
+  ['light', 'Léger', '#85B7EB', 'Transition entre cycles', [210, 258], false],
+  ['awake', 'Éveillé', '#F0997B', 'Réveils nocturnes', [0, 24], true],
+];
+// Ce qu'on coche dans « Mon réveil » (ce qui s'est passé la veille).
+const SLEEP_TAGS = [['cafe', 'Café après 14 h'], ['alcool', 'Alcool'], ['ecrans', 'Écrans au lit'], ['repas', 'Repas tardif'], ['stress', 'Stress'], ['sieste', 'Sieste']];
+const sleepM = sec => sec == null ? null : Math.round(sec / 60);
+// 6 h 52, ou 16 min sous l'heure
+const sleepHm = m => m == null ? '–' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m) % 60).padStart(2, '0')}`;
+const sleepClock = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const sleepAddDays = (d, k) => { const [y, m, j] = d.split('-').map(Number); return sleepYmd(new Date(y, m - 1, j + k)); };
+// Heure de coucher en minutes après midi (21 h = 540, 1 h du matin = 780) : comparable d'une nuit à l'autre.
+const sleepBedMin = n => { const d = new Date(n.start); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; };
+// Nuits datées entre from et to (dates du réveil), plus anciennes d'abord.
+const sleepRange = (nights, from, to) => Object.keys(nights || {}).filter(d => d >= from && d <= to).sort().map(d => ({ d, ...nights[d] }));
+// Cycles : épisodes de paradoxal séparés d'au moins 20 min. null sans déroulé.
+function sleepCycles(n) {
+  const s = n.hyp?.s || [];
+  if (!s.length) return null;
+  let c = 0, lastEnd = -Infinity;
+  for (const [m, d, st] of s) if (st === 3) { if (m - lastEnd >= 20) c++; lastEnd = m + d; }
+  return c;
+}
+// Phrase sous le déroulé : où tombent le profond et le paradoxal, et réveils comparés à l'habitude.
+function sleepHypNote(n, usualWakeups) {
+  const s = n.hyp?.s || [];
+  if (!s.length) return '';
+  const end = s[s.length - 1][0] + s[s.length - 1][1], half = end / 2;
+  const part = (st, first) => { let a = 0, b = 0; for (const [m, d, x] of s) if (x === st) { const inFirst = Math.max(0, Math.min(m + d, half) - m); a += inFirst; b += d - inFirst; } return a + b ? (first ? a : b) / (a + b) : null; };
+  const deepFirst = part(2, true), remSecond = part(3, false);
+  if (usualWakeups != null && n.wakeups != null && n.wakeups >= Math.max(3, usualWakeups + 2)) return `${n.wakeups} réveils, plus que d'habitude (${Math.round(usualWakeups)}) : nuit plus fragmentée.`;
+  if (deepFirst == null) return 'Pas de sommeil profond enregistré cette nuit.';
+  if (deepFirst >= 0.6 && (remSecond == null || remSecond >= 0.55)) return 'Profond surtout en début de nuit, paradoxal de plus en plus long vers le matin : nuit typique.';
+  return 'Profond et paradoxal répartis autrement que d\'habitude (en général, profond en début de nuit et paradoxal vers le matin).';
+}
+// Statistiques d'une phase sur une liste de nuits (minutes) : moyenne, part de la nuit, mini, maxi, nuits hors fourchette.
+function sleepPhaseStats(list, ph) {
+  const [key, , , , band, inv] = ph;
+  const rows = list.filter(n => n[key] != null).map(n => ({ d: n.d, v: sleepM(n[key]) }));
+  if (!rows.length) return null;
+  const vals = rows.map(r => r.v), avg = vals.reduce((a, v) => a + v, 0) / vals.length;
+  const tot = list.filter(n => n[key] != null).reduce((a, n) => a + sleepM(n.total), 0) / rows.length;
+  const isOut = v => inv ? v > band[1] : v < band[0];
+  return { rows, avg, pct: tot ? Math.round(avg / tot * 100) : null, min: Math.min(...vals), max: Math.max(...vals), out: vals.filter(isOut).length, isOut };
+}
+// Écart type des heures de coucher (minutes).
+function sleepRegularity(list) {
+  const b = list.filter(n => n.start).map(sleepBedMin);
+  if (b.length < 3) return null;
+  const m = b.reduce((a, v) => a + v, 0) / b.length;
+  return Math.sqrt(b.reduce((a, v) => a + (v - m) ** 2, 0) / b.length);
+}
+// « Ce qui change vos nuits » : écart moyen entre les nuits avec et sans chaque facteur (la veille de la date du réveil).
+// ctx = { notes: { date: { n, tags } }, sessions: Set des dates avec séance, steps: { date: pas } }.
+// Affiché à partir de 10 nuits de chaque côté (SLEEP_COR_MIN) ; sinon rangé dans pending avec les effectifs.
+const SLEEP_COR_MIN = 10;
+function sleepCorrelations(list, ctx) {
+  const metric = {
+    total: { get: n => sleepM(n.total), txt: v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v))} min de sommeil`, scale: 45 },
+    deep: { get: n => sleepM(n.deep), txt: v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v))} min de profond`, scale: 30 },
+    note: { get: n => ctx.notes?.[n.d]?.n ?? null, txt: v => `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} pt de ressenti`, scale: 1.5 },
+  };
+  const veille = n => sleepAddDays(n.d, -1);
+  const F = [
+    ['Séance de muscu dans la journée', 'séances', n => ctx.sessions?.has(veille(n)), 'deep'],
+    ['Plus de 10 000 pas', 'pas', n => ctx.steps?.[veille(n)] == null ? null : ctx.steps[veille(n)] > 10000, 'total'],
+    ...SLEEP_TAGS.map(([id, label]) => [label, 'mon réveil', n => ctx.notes?.[n.d] ? (ctx.notes[n.d].tags || []).includes(id) : null, 'total']),
+    ['Coucher avant 23 h 30', 'nuits', n => n.start ? sleepBedMin(n) < 690 : null, 'note'],
+  ];
+  const ready = [], pending = [];
+  for (const [f, src, test, mk] of F) {
+    const M = metric[mk], yes = [], no = [];
+    for (const n of list) { const t = test(n), v = M.get(n); if (t == null || v == null) continue; (t ? yes : no).push(v); }
+    const nTxt = `${yes.length} nuit${yes.length > 1 ? 's' : ''} avec, ${no.length} sans`;
+    if (yes.length < SLEEP_COR_MIN || no.length < SLEEP_COR_MIN) { pending.push({ f, src, n: nTxt }); continue; }
+    const delta = yes.reduce((a, v) => a + v, 0) / yes.length - no.reduce((a, v) => a + v, 0) / no.length;
+    ready.push({ f, src, n: nTxt, v: M.txt(delta), good: delta >= 0, w: Math.min(100, Math.round(Math.abs(delta) / M.scale * 100)), abs: Math.abs(delta) / M.scale });
+  }
+  ready.sort((a, b) => b.abs - a.abs);
+  return { ready, pending };
+}
+
+// ---------- Rendu partagé (iPhone et dashboard : même h() de la page, mêmes classes sl-*) ----------
+const sleepDay = d => { const [y, m, j] = d.split('-').map(Number); return new Date(y, m - 1, j).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+const SL_LANE = { 0: 0, 3: 1, 1: 2, 2: 3 }; // état → ligne du déroulé (éveillé, paradoxal, léger, profond)
+const SL_STATE_COL = { 0: '#F0997B', 3: '#7F77DD', 1: '#85B7EB', 2: '#185FA5' };
+const SL_STATE_NAME = { 0: 'éveillé', 3: 'paradoxal', 1: 'léger', 2: 'profond' };
+// Déroulé d'une nuit : 4 lignes, une barre par bloc, heures pleines en dessous.
+function sleepHypno(n, lane = 22) {
+  const s = n.hyp.s, total = s[s.length - 1][0] + s[s.length - 1][1];
+  const ticks = [];
+  const t0 = new Date(n.hyp.t0), first = new Date(t0); first.setMinutes(0, 0, 0); first.setHours(first.getHours() + 1);
+  for (let t = first.getTime(); t < n.hyp.t0 + total * 60e3; t += 3600e3) ticks.push(h('span', { style: `left:${(t - n.hyp.t0) / 60e3 / total * 100}%` }, `${new Date(t).getHours()} h`));
+  return h('div', { class: 'sl-hyp' },
+    h('div', { class: 'sl-hyp-row' },
+      h('div', { class: 'sl-lanes', style: `grid-template-rows:repeat(4,${lane}px)` }, ['Éveillé', 'Paradoxal', 'Léger', 'Profond'].map(t => h('span', {}, t))),
+      h('div', { class: 'sl-hyp-area', role: 'img', style: `height:${lane * 4}px;--lane:${lane}px`, 'aria-label': `Déroulé de la nuit, de ${sleepClock(n.start)} à ${sleepClock(n.end)}` },
+        s.map(([m, d, st]) => h('span', { title: `${sleepClock(n.hyp.t0 + m * 60e3)} : ${SL_STATE_NAME[st]}, ${d} min`, style: `left:${m / total * 100}%;width:${d / total * 100}%;top:${SL_LANE[st] * lane + 1}px;height:${lane - 2}px;background:${SL_STATE_COL[st]}` })))),
+    h('div', { class: 'sl-ticks' }, ticks));
+}
+// Barre des phases d'une nuit et sa légende.
+function sleepPhaseBar(n) {
+  const v = SLEEP_PH.map(p => [p, sleepM(n[p[0]]) || 0]);
+  return [
+    h('div', { class: 'sl-bar', role: 'img', 'aria-label': `Phases de la nuit : ${v.map(([p, m]) => `${p[1].toLowerCase()} ${sleepHm(m)}`).join(', ')}` },
+      v.filter(([, m]) => m > 0).map(([p, m]) => h('span', { style: `flex:${m};background:${p[2]}` }))),
+    h('div', { class: 'sl-legend' }, v.map(([p, m]) => h('span', {}, h('i', { style: `background:${p[2]}` }), ` ${p[1]}`, h('b', {}, sleepHm(m))))),
+  ];
+}
+// Colonnes empilées (profond en bas, éveillé en haut) et ligne d'objectif.
+function sleepStack(days, height, goal, label, dot) {
+  const top = Math.max(goal, ...days.map(x => x.n ? sleepM(x.n.total) + (sleepM(x.n.awake) || 0) : 0)) * 1.12, k = height / top;
+  return h('div', { class: 'sl-stack-wrap' },
+    h('div', { class: 'sl-stack', style: `height:${height}px;grid-template-columns:repeat(${days.length},minmax(0,1fr))` },
+      days.map(x => h('div', { class: 'sl-col', title: x.n ? `${label(x.d)} : ${sleepHm(sleepM(x.n.total))} de sommeil` : `${label(x.d)} : pas de nuit` },
+        x.n ? (x.n.deep != null ? ['awake', 'light', 'rem', 'deep'].map(key => h('span', { style: `height:${(sleepM(x.n[key]) || 0) * k}px;background:${SLEEP_PH.find(p => p[0] === key)[2]}` }))
+          : [h('span', { style: `height:${sleepM(x.n.total) * k}px;background:var(--axis)` })]) : null)),
+      h('span', { class: 'sl-goal', style: `bottom:${goal * k}px` })),
+    h('div', { class: 'sl-lbls', style: `grid-template-columns:repeat(${days.length},minmax(0,1fr))` }, days.map(x => h('span', {}, label(x.d), dot ? [h('br'), h('i', { class: 'sl-sess' + (dot(x.d) ? ' on' : '') })] : null))));
+}
+// Petit graphique d'une phase : fourchette habituelle en gris, barres (foncées si hors fourchette), moyenne en pointillé.
+function sleepPhaseCard(list, ph, height, extra) {
+  const st = sleepPhaseStats(list, ph);
+  if (!st) return null;
+  const [, name, color, role, band] = ph;
+  const max = Math.max(...st.rows.map(r => r.v), band[1]) * 1.15, y = v => v / max * height;
+  return h('div', { class: 'card sl-ph' },
+    h('div', { class: 'row between' }, h('span', {}, h('b', {}, h('i', { class: 'sl-dot', style: `background:${color}` }), ' ', name), extra ? h('small', {}, role) : null),
+      h('span', { class: `sl-badge${st.out ? ' out' : ''}` }, st.out ? `${`${st.out} nuit${st.out > 1 ? 's' : ''}`} hors fourchette` : 'Dans la norme')),
+    h('div', { class: 'sl-ph-val' }, h('b', {}, sleepHm(st.avg)), h('span', { class: 'sub' }, `${st.pct} % de la nuit · min ${sleepHm(st.min)} · max ${sleepHm(st.max)}`)),
+    h('div', { class: 'sl-ph-chart', style: `height:${height}px;grid-template-columns:repeat(${st.rows.length},minmax(0,1fr))` },
+      h('span', { class: 'sl-band', style: `bottom:${y(band[0])}px;height:${y(band[1]) - y(band[0])}px` }),
+      st.rows.map(r => h('span', { class: 'sl-pbar', title: `${sleepDay(r.d)} : ${sleepHm(r.v)}`, style: `height:${y(r.v)}px;background:${color};opacity:${st.isOut(r.v) ? 1 : .7}` })),
+      h('span', { class: 'sl-avg', style: `bottom:${y(st.avg)}px` })));
+}
+function sleepCorCard(list, ctx) {
+  const { ready, pending } = sleepCorrelations(list, ctx);
+  return h('div', { class: 'card sl-cor' },
+    ready.map(c => h('div', { class: 'sl-cor-row' },
+      h('div', { class: 'row between' }, h('span', {}, c.f), h('b', { class: c.good ? 'up' : 'down' }, c.v)),
+      h('span', { class: 'sl-cor-track' }, h('span', { class: c.good ? 'up' : 'down', style: `width:${c.w}%` })),
+      h('small', {}, `${c.n} · ${c.src}`))),
+    ready.length ? null : h('p', { class: 'sub' }, `Pas encore assez de nuits : chaque facteur s'affiche dès ${SLEEP_COR_MIN} nuits avec et ${SLEEP_COR_MIN} sans.`),
+    h('p', { class: 'sub small sl-cor-foot' }, `Écart avec les nuits sans ce facteur. Affiché à partir de ${SLEEP_COR_MIN} nuits de chaque côté ; une corrélation n'est pas une cause.`));
+}
+if (typeof module !== 'undefined') module.exports = { sleepPhase, sleepWhen, parseSleepCsv, sleepNights, sleepYmd, SLEEP_GOAL_DEF, SLEEP_PH, SLEEP_TAGS, sleepM, sleepHm, sleepClock, sleepAddDays, sleepBedMin, sleepRange, sleepCycles, sleepHypNote, sleepPhaseStats, sleepRegularity, sleepCorrelations };

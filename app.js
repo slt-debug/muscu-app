@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '88 (Sommeil : nuits d\'Apple Santé par le raccourci iOS « Nuits Muscu »)';
+const APP_VERSION = '89 (Corps › Sommeil : cette nuit, déroulé, mon réveil, 7 nuits, phases, ce qui change)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -1636,6 +1636,7 @@ async function syncNow(manual, forceWithings) {
     if (await pullGoals()) localChanged = true;
     if (await pullSupp()) localChanged = true;
     if (await pullSleepInbox(isManual || forceWithings === true)) localChanged = true;
+    if (await pullSleep(isManual)) localChanged = true;
     if (!wi?.stepDays && await pullActivity()) localChanged = true;
     sync.state = 'ok'; const d = new Date(); sync.at = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; sync.msg = '';
     const nS = Object.values(db.sessions).filter(r => !r.deleted).length, nB = Object.values(db.body).filter(b => !b.deleted).length;
@@ -1653,7 +1654,7 @@ async function syncNow(manual, forceWithings) {
   // (Corps n'est pas redessiné pendant une saisie dépliée : les champs en cours seraient perdus.)
   // (Réglages aussi : ses résumés d'objectifs et de données suivies dépendent des fichiers reçus.)
   const readOnlyView = ['', '#/', '#/historique', '#/historique/seances', '#/reglages'].includes(location.hash) || (location.hash === '#/corps' && !ui.bodyEntry)
-    || location.hash === '#/objectifs' || location.hash === '#/corps/nutrition' || location.hash.startsWith('#/ex/');
+    || location.hash === '#/objectifs' || location.hash === '#/corps/nutrition' || location.hash === '#/corps/sommeil' || location.hash.startsWith('#/ex/');
   if (localChanged && readOnlyView) render();
   if (location.hash === '#/withings' && wConnected()) render(); // résultat de l'import
   if (location.hash === '#/sources' && srcOf('sommeil') === 'sante') render(); // état des nuits du raccourci
@@ -2375,7 +2376,7 @@ const SUKEY = 'muscu.supp', SUDIRTY = 'muscu.supp.dirty', CORPS_SUB = 'muscu.cor
 let supp = load(SUKEY, null) || { items: {}, log: {} }, suppDirty = load(SUDIRTY, false), suppRev = 0, suppQueue = Promise.resolve();
 const SUPP_UNITS = ['g', 'mg', 'µg', 'UI', 'gélules', 'comprimés', 'doses', 'ml'];
 const SUPP_HOUR = { matin: 8, midi: 12, avant: 17, apres: 20, soir: 21 };
-const corpsHref = () => load(CORPS_SUB, 'mesures') === 'nutrition' ? '#/corps/nutrition' : '#/corps';
+const corpsHref = () => { const sub = load(CORPS_SUB, 'mesures'); return sub === 'nutrition' ? '#/corps/nutrition' : sub === 'sommeil' && sleepShown() ? '#/corps/sommeil' : '#/corps'; };
 const isTrainDay = d => !!programFor(d).days?.[parseYmd(d).getDay()];
 const trainDaysNow = () => { const ds = programFor(today()).days || {}; return [0, 1, 2, 3, 4, 5, 6].filter(d => ds[d]); };
 const suppItems = () => Object.values(supp.items || {}).filter(it => !it.deleted)
@@ -2410,8 +2411,9 @@ async function pullSupp() {
     return true;
   } catch (e) { slog(`Compléments non lus : ${e.message}`); return false; }
 }
-const corpsSeg = cur => h('nav', { class: 'pills corps-seg', 'aria-label': 'Rubrique' },
-  [['mesures', '#/corps', 'Mesures'], ['nutrition', '#/corps/nutrition', 'Nutrition']].map(([k, href, t]) =>
+// Sommeil : 3e rubrique, seulement si le sommeil est suivi et qu'au moins une nuit est arrivée (règle validée, maquette Sommeil 3).
+const corpsSeg = cur => h('nav', { class: `pills corps-seg${sleepShown() ? ' p3' : ''}`, 'aria-label': 'Rubrique' },
+  [['mesures', '#/corps', 'Mesures'], ['nutrition', '#/corps/nutrition', 'Nutrition'], ...(sleepShown() ? [['sommeil', '#/corps/sommeil', 'Sommeil']] : [])].map(([k, href, t]) =>
     h('a', { href, class: k === cur ? 'on' : null, 'aria-current': k === cur ? 'page' : null }, t)));
 // 30 derniers jours, aujourd'hui à la fin : 'ok' pris, 'miss' oublié, 'n' pas prévu (ou aujourd'hui pas encore pris).
 function suppDays(it) {
@@ -2531,6 +2533,117 @@ function viewSuppEdit(id) {
     h('p', { class: 'sub' }, 'Le rappel passe par ntfy, comme celui des mensurations : il peut arriver jusqu\'à une demi-heure après l\'heure choisie, et partir quand même si la case a été cochée sans réseau.'));
 }
 
+// ---------- Corps › Sommeil (v89, maquettes Sommeil 1 et Plan B · 3) ----------
+// Nuits de sleep.json (Withings ou raccourci Santé) ; calculs partagés avec le dashboard dans sleep.js.
+// « Mon réveil » : sleep.json notes[date du réveil] = { n: 1-5, tags, txt, u }, gardé sur l'iPhone puis fusionné
+// avec le fichier (le plus récent gagne, jour par jour) ; une note prise hors connexion part à la synchro suivante.
+const SLNDIRTY = 'muscu.sleep.notesDirty';
+let sleepNotesDirty = load(SLNDIRTY, false), sleepPullTry = 0;
+const sleepGoal = () => goals?.sommeil || SLEEP_GOAL_DEF;
+const sleepShown = () => srcOf('sommeil') !== 'off' && Object.keys(sleepData?.nights || {}).length > 0;
+const sleepNotesMerge = (a, b) => { const o = { ...(a || {}) }; for (const [d, x] of Object.entries(b || {})) if (!o[d] || (x.u || 0) > (o[d].u || 0)) o[d] = x; return o; };
+async function pushSleepNotes() {
+  if (!sleepNotesDirty || !cfgOk() || !navigator.onLine) return;
+  const mine = sleepData.notes || {};
+  const next = await updateRepoJson('sleep.json', d => {
+    const notes = sleepNotesMerge(d.notes, mine);
+    return JSON.stringify(notes) === JSON.stringify(d.notes || {}) ? null : { ...d, notes };
+  }, 'sommeil note');
+  if (next) sleepData = { ...sleepData, notes: sleepNotesMerge(next.notes, sleepData.notes) };
+  sleepNotesDirty = false; store(SLNDIRTY, false); store(SLKEY, sleepData);
+}
+// Relit sleep.json (nuits rangées par un autre passage, notes) ; toutes les 2 min au plus, sauf synchro manuelle.
+async function pullSleep(manual) {
+  if (srcOf('sommeil') === 'off' && !sleepNotesDirty) return false;
+  try {
+    await pushSleepNotes();
+    if (!manual && Date.now() - sleepPullTry < W_EVERY) return false;
+    sleepPullTry = Date.now();
+    const r = await ghFetch(ghUrl().replace(/[^/]+$/, 'sleep.json'), { headers: ghHeaders(), cache: 'no-store' });
+    if (!r.ok) return false; // 404 : aucune nuit encore
+    const rem = await ghContent(r.url, await r.json());
+    const next = { ...rem, notes: sleepNotesMerge(rem.notes, sleepData.notes), ...(sleepData.inboxError ? { inboxError: sleepData.inboxError } : {}) };
+    if (JSON.stringify(next) === JSON.stringify(sleepData)) return false;
+    sleepData = next; store(SLKEY, sleepData);
+    return true;
+  } catch (e) { slog(`Nuits non lues : ${e.message}`); return false; }
+}
+function sleepSaveNote(d, note) {
+  sleepData = { ...sleepData, notes: { ...(sleepData.notes || {}), [d]: { ...note, u: Date.now() } } };
+  store(SLKEY, sleepData); sleepNotesDirty = true; store(SLNDIRTY, true);
+  pushSleepNotes().catch(e => slog(`Note du réveil non envoyée : ${e.message}`));
+}
+const sleepCtx = () => ({
+  notes: sleepData.notes || {},
+  sessions: new Set(doneRecs().map(r => r.date)),
+  steps: Object.fromEntries(Object.entries(activity?.days || {}).filter(([, x]) => x?.pas != null).map(([d, x]) => [d, x.pas])),
+});
+// « Mon réveil » : note de 1 à 5, ce qui s'est passé la veille, note libre. La carte se redessine seule.
+function sleepNoteCard(d) {
+  const saved = sleepData.notes?.[d];
+  const draft = ui.sleepDraft?.d === d ? ui.sleepDraft : (ui.sleepDraft = { d, n: saved?.n ?? null, tags: [...(saved?.tags || [])], txt: saved?.txt || '', dirty: false });
+  let card;
+  const redraw = () => { const c = sleepNoteCard(d); card.replaceWith(c); card = c; };
+  const txt = h('input', { type: 'text', value: draft.txt, placeholder: 'Réveillé à 3 h, rêve agité', oninput: e => { draft.txt = e.target.value; draft.dirty = true; } });
+  card = h('div', { class: 'card sl-note' },
+    h('div', { class: 'row between' }, h('b', {}, 'Mon réveil'), h('small', { class: saved && !draft.dirty ? 'ok' : '' }, saved && !draft.dirty ? 'Enregistré' : saved ? 'modifié, pas encore enregistré' : 'pas encore noté')),
+    h('div', { class: 'sub' }, 'Comment as-tu dormi ?'),
+    h('div', { class: 'sl-notes' }, [1, 2, 3, 4, 5].map(v => h('button', { type: 'button', class: draft.n === v ? 'on' : '', 'aria-pressed': String(draft.n === v), 'aria-label': `Note ${v} sur 5`, onclick: () => { draft.n = v; draft.dirty = true; redraw(); } }, String(v)))),
+    h('div', { class: 'sl-scale' }, h('span', {}, 'très mal'), h('span', {}, 'très bien')),
+    h('div', { class: 'sub' }, 'Hier'),
+    h('div', { class: 'sl-tags' }, SLEEP_TAGS.map(([id, label]) => {
+      const on = draft.tags.includes(id);
+      return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: () => { draft.tags = on ? draft.tags.filter(t => t !== id) : [...draft.tags, id]; draft.dirty = true; redraw(); } }, label);
+    })),
+    h('label', { class: 'field' }, h('span', {}, 'Note libre'), txt),
+    h('button', { class: 'btn', disabled: draft.n == null, onclick: () => { sleepSaveNote(d, { n: draft.n, tags: draft.tags, txt: draft.txt.trim() }); draft.dirty = false; redraw(); } }, 'Enregistrer'));
+  return card;
+}
+function viewSleep() {
+  store(CORPS_SUB, 'sommeil'); setTab('corps');
+  const nights = sleepData.nights || {}, d0 = today(), goal = sleepGoal();
+  const keys = Object.keys(nights).sort(), lastD = keys[keys.length - 1], n = nights[lastD];
+  const isToday = lastD === d0, sante = srcOf('sommeil') === 'sante';
+  const nuitDu = d => `${parseYmd(sleepAddDays(d, -1)).getDate()} au ${parseYmd(d).getDate()}`;
+  const all = keys.map(d => ({ d, ...nights[d] }));
+  const usualWakeups = (() => { const w = all.slice(-30).map(x => x.wakeups).filter(x => x != null); return w.length ? w.reduce((a, v) => a + v, 0) / w.length : null; })();
+  const srcTxt = n.src === 'sante' ? `◆ Raccourci Santé${n.recvAt ? ` · ${ymd(new Date(n.recvAt)) === d0 ? 'reçue' : fmtDate(ymd(new Date(n.recvAt)))} ${fmtHour(n.recvAt)}` : ''}` : `⚖ Withings${n.model ? ` · ${n.model}` : ''}`;
+  const tot = sleepM(n.total), diff = tot - goal;
+  const cycles = sleepCycles(n);
+  const week = Array.from({ length: 7 }, (_, i) => { const d = sleepAddDays(d0, i - 6); return { d, n: nights[d] }; });
+  const wk = week.filter(x => x.n), wAvg = wk.length ? wk.reduce((a, x) => a + sleepM(x.n.total), 0) / wk.length : null;
+  const last14 = sleepRange(nights, sleepAddDays(d0, -13), d0), last30 = sleepRange(nights, sleepAddDays(d0, -29), d0);
+  const day3 = d => JOURS[parseYmd(d).getDay()].slice(0, 3);
+  const dash = location.origin + location.pathname.replace(/[^/]*$/, '') + 'dashboard/#/corps/sommeil';
+  mount(
+    h('div', { class: 'row between' }, h('h1', {}, 'Corps'), syncChip()),
+    corpsSeg('sommeil'),
+    sante && !isToday ? h('div', { class: 'card sl-miss' },
+      h('b', {}, `La nuit du ${nuitDu(d0)} n'est pas encore arrivée`),
+      h('span', {}, `Dernière nuit reçue : du ${nuitDu(lastD)}. Le raccourci n'a pas encore tourné ce matin, ou la montre n'avait pas encore transmis la nuit. Rien à faire : le prochain passage renvoie les 7 dernières nuits, celle-ci comprise.`),
+      h('a', { class: 'btn', href: SHORTCUT_RUN }, 'Importer mes nuits maintenant'),
+      h('small', {}, `Pour ne pas attendre : ouvre le raccourci « ${SHORTCUT_NAME} », puis reviens ici, la nuit s'affiche à la synchro.`)) : null,
+    h('div', { class: `card sl-night${isToday ? '' : ' old'}` },
+      h('div', { class: 'row between' }, h('b', {}, isToday ? 'Cette nuit' : `Dernière nuit reçue (${nuitDu(lastD).replace(' au ', ' → ')})`), h('small', {}, srcTxt)),
+      h('div', { class: 'sl-big' }, h('b', {}, sleepHm(tot)), h('span', { class: diff < 0 ? 'down' : 'up' }, `${diff < 0 ? '−' : '+'}${sleepHm(Math.abs(diff))} vs objectif ${sleepHm(goal)}`)),
+      h('div', { class: 'sub' }, `Coucher ${sleepClock(n.start)} · lever ${sleepClock(n.end)}${n.wakeups != null ? ` · ${plural(n.wakeups, 'réveil')}` : ''}`),
+      n.deep != null ? sleepPhaseBar(n) : h('div', { class: 'sub small' }, 'Phases non transmises pour cette nuit.'),
+      n.hyp?.s?.length ? h('div', { class: 'sl-hyp-box' },
+        h('div', { class: 'row between' }, h('b', {}, 'Déroulé de la nuit'), cycles != null ? h('small', {}, plural(cycles, 'cycle')) : null),
+        sleepHypno(n), h('div', { class: 'sub small' }, sleepHypNote(n, usualWakeups))) : null),
+    sleepNoteCard(d0),
+    h('div', { class: 'sl-head' }, h('b', {}, '7 dernières nuits'), wAvg != null ? h('small', {}, `moyenne ${sleepHm(wAvg)}`) : null),
+    h('div', { class: 'card' }, sleepStack(week, 110, goal, day3), h('div', { class: 'sub small' }, `Pointillé orange : objectif ${sleepHm(goal)}`)),
+    last14.some(x => x.deep != null) ? [
+      h('div', { class: 'sl-head' }, h('b', {}, 'Chaque phase'), h('small', {}, '14 dernières nuits')),
+      SLEEP_PH.map(ph => sleepPhaseCard(last14, ph, 70)),
+      h('p', { class: 'sub small' }, 'Zone grise : fourchette habituelle chez l\'adulte · pointillé : ta moyenne · barre foncée : nuit hors fourchette'),
+    ] : null,
+    h('div', { class: 'sl-head' }, h('b', {}, 'Ce qui change tes nuits'), h('small', {}, '30 dernières nuits')),
+    sleepCorCard(last30, sleepCtx()),
+    h('a', { class: 'sl-link', href: dash, target: '_blank', rel: 'noopener' }, 'Régularité et périodes longues sur le dashboard ›'));
+}
+
 // ---------- Données suivies ----------
 // Origine du poids et des pas, partagée dans goals.json (sources). Sans réglage : tout vient de Withings
 // si la balance est connectée, sinon poids saisi à la main et pas non suivis.
@@ -2618,7 +2731,13 @@ function viewSources() {
       }[srcOf('pas')])),
     h('div', { class: 'card' }, h('b', {}, 'Sommeil'),
       pills('sommeil', [['withings', '⚖ Withings'], ['sante', '◆ Raccourci'], ['off', 'Non suivi']]),
-      h('div', { class: 'sub' }, sleepSub)),
+      h('div', { class: 'sub' }, sleepSub),
+      srcOf('sommeil') !== 'off' ? h('label', { class: 'row between sl-goal-set' }, h('span', {}, h('b', {}, 'Objectif par nuit'), h('small', {}, 'Durée de sommeil visée (7 à 9 h conseillées)')),
+        h('select', { onchange: async e => {
+          const v = Number(e.target.value); e.target.disabled = true; msg.textContent = 'Enregistrement…';
+          try { await saveGoals({ sommeil: v }); msg.textContent = `Objectif de sommeil : ${sleepHm(v)}.`; } catch (err) { msg.textContent = `Échec : ${err.message}`; }
+          e.target.disabled = false;
+        } }, Array.from({ length: 13 }, (_, i) => 360 + i * 15).map(m => h('option', { value: String(m), selected: m === sleepGoal() }, sleepHm(m))))) : null),
     srcOf('sommeil') === 'sante' ? shortcutCards() : null,
     msg,
     h('div', { class: 'navlist' }, navRow('#/withings', scaleIcon(), 'scale', 'Balance Withings',
@@ -2663,14 +2782,15 @@ function viewShortcutGuide(part) {
       p('Puis ', h('b', {}, 'Définir une variable'), ' : ', v('Jour'), ' = ', v('Date formatée'), '.')),
     act(3, 'b', 'Obtenir le contenu de l\'URL (déjà envoyé ce matin ?)', p('URL : l\'adresse ci-dessous, suivie de ', v('Jour'), ' puis de .csv'), code(api),
       p('Afficher plus › Méthode : GET.'), ...headers),
-    act(4, 'o', 'Obtenir la valeur du dictionnaire, puis Si', p('Valeur de la clé ', h('b', {}, 'sha'), ' dans ', v('Contenu de l\'URL'), '.'),
-      p('Si ', v('Valeur du dictionnaire'), ' ', h('b', {}, 'a une valeur'), ' : action ', h('b', {}, 'Arrêter ce raccourci'), '. Supprime le « Sinon » ; « Fin du si » reste.')),
+    act(4, 'o', 'Si', p('Si ', v('Contenu de l\'URL'), ' ', h('b', {}, 'ne contient pas'), ' le texte ', h('b', {}, 'Not Found'), ' : action ', h('b', {}, 'Arrêter ce raccourci'), ' (le fichier du jour existe déjà). Supprime le « Sinon » ; « Fin du si » reste.')),
     act(5, 'r', 'Rechercher des échantillons de santé', p('Type : ', h('b', {}, 'Analyse du sommeil'), '.'),
       p('Ajouter un filtre : Date de début ', h('b', {}, 'est dans les 8 derniers jours'), '.'),
-      p('Trier par : Date de début, Plus ancien en premier. Limite : désactivée.'),
-      p('Au premier lancement, l\'iPhone demande l\'accès à Santé : autorise le sommeil.')),
+      p('Trier par : Date de début, ', h('b', {}, 'Ordre chronologique croissant'), '. Limite : désactivée.'),
+      p('Au premier lancement, l\'iPhone demande l\'accès à Santé : autorise le sommeil.'),
+      p('Réglages de l\'iPhone › Apps › Raccourcis › Avancé : active ', h('b', {}, 'Autoriser le partage de grandes quantités de données'), ', sinon l\'envoi de 8 nuits est refusé.')),
     act(6, 'o', 'Répéter avec chaque élément', p('Dans ', v('Échantillons de santé'), '. À l\'intérieur, une action ', h('b', {}, 'Texte'), ' qui contient, séparés par des points-virgules, sans espace :'),
-      p(v('Élément répété › Date de début'), ';', v('Élément répété › Date de fin'), ';', v('Élément répété › Valeur'), ';', v('Élément répété › Source')),
+      p(v('Élément de répétition › Date de début'), ';', v('Élément de répétition › Date de fin'), ';', v('Élément de répétition'), ';', v('Élément de répétition › Source')),
+      p('La 3e variable est l\'élément lui-même : il donne la phase (Core, Deep, REM, Awake…). Pour la 4e, touche la variable et choisis la propriété ', h('b', {}, 'Source'), ' : sans elle, l\'appli ne sait pas quel appareil a enregistré la nuit.'),
       p('Pour les deux dates : touche la variable › Format de date : ', h('b', {}, 'ISO 8601'), ', avec l\'heure.')),
     act(7, 'g', 'Combiner le texte', p(v('Résultats de la répétition'), ', avec ', h('b', {}, 'Nouvelles lignes'), '.')),
     act(8, 'g', 'Encoder en base64', p(v('Texte combiné'), ' · Afficher plus › Sauts de ligne : ', h('b', {}, 'Aucun'), ' (sinon GitHub refuse le fichier).')),
@@ -3467,7 +3587,7 @@ function render() {
     case 'seance': return viewSession(parts[1], parts[2] || today());
     case 'historique': return viewHistory(parts[1]);
     case 'ex': return viewExercise(parts[1]);
-    case 'corps': return parts[1] === 'nutrition' ? (parts[2] ? viewSuppEdit(parts[2]) : viewNutrition()) : viewBody();
+    case 'corps': return parts[1] === 'nutrition' ? (parts[2] ? viewSuppEdit(parts[2]) : viewNutrition()) : parts[1] === 'sommeil' && sleepShown() ? viewSleep() : viewBody();
     case 'reglages': return viewSettings();
     case 'repos': return viewRest();
     case 'sync': return viewSync();
@@ -3509,7 +3629,7 @@ function parentPage(hash) {
 function swipeTarget(dir) { // dir = 1 : balayage vers la gauche (suivante), -1 : vers la droite
   const hash = location.hash === '' ? '#/' : location.hash;
   if (hash.startsWith('#/seance/')) return null;
-  const i = MAIN_PAGES.indexOf(hash === '#/corps/nutrition' ? '#/corps' : hash);
+  const i = MAIN_PAGES.indexOf(hash === '#/corps/nutrition' || hash === '#/corps/sommeil' ? '#/corps' : hash);
   if (i >= 0) { const to = MAIN_PAGES[i + dir] || null; return to === '#/corps' ? corpsHref() : to; }
   return dir < 0 ? parentPage(hash) : null;
 }
