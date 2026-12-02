@@ -270,7 +270,7 @@ function sleepCorCard(list, ctx) {
 // ---------- Temps éveillé par nuit sur 1, 3 ou 6 mois (v90) ----------
 // Minutes éveillé entre l'endormissement et le dernier réveil (champ awake), une valeur par jour de la période
 // (null si pas de nuit), moyenne glissante sur les 7 nuits précédentes (nuits reçues seulement), comparaison
-// avec la période d'avant (à partir de 5 nuits de chaque côté), nuits au-dessus de la fourchette habituelle.
+// avec la période d'avant (s'il y a au moins 5 nuits et un tiers de la période d'avant reçue), nuits au-dessus de la fourchette habituelle.
 const SLEEP_AWAKE_PERS = [[30, '1 mois'], [90, '3 mois'], [180, '6 mois']];
 function sleepAwakeSeries(nights, d0, per) {
   const val = d => { const n = nights?.[d]; return n && n.awake != null ? sleepM(n.awake) : null; };
@@ -281,7 +281,7 @@ function sleepAwakeSeries(nights, d0, per) {
   const band = SLEEP_PH.find(p => p[0] === 'awake')[4];
   const avg = mean(vals.map(x => x.v));
   const worst = vals.reduce((w, x) => !w || x.v > w.v ? x : w, null);
-  return { days, n: vals.length, avg, prevAvg: vals.length >= 5 && prev.length >= 5 ? mean(prev) : null, out: vals.filter(x => x.v > band[1]).length, limit: band[1], worst };
+  return { days, n: vals.length, avg, prevAvg: vals.length >= 5 && prev.length >= Math.max(5, per / 3) ? mean(prev) : null, out: vals.filter(x => x.v > band[1]).length, limit: band[1], worst };
 }
 const sleepAwakePerLabel = per => per === 30 ? 'le mois' : `les ${per / 30} mois`;
 // Sélecteur 1 mois | 3 mois | 6 mois.

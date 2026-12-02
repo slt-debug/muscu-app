@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '90 (Corps › Sommeil : courbe du temps éveillé par nuit sur 1, 3 ou 6 mois)';
+const APP_VERSION = '91 (rattrapage de 6 mois de nuits par une copie du raccourci)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -1988,6 +1988,7 @@ let sleepData = load(SLKEY, { nights: {} });
 // supprimés une fois rangés ; celui du jour reste, il dit au raccourci qu'il a déjà envoyé ce matin.
 // sleep.json garde inbox = { at: dernier passage qui a trouvé des fichiers, file: dernier fichier, bad, unknown }.
 let inboxTry = 0;
+const SLEEP_HISTO_RE = /^\d{4}-\d{2}-\d{2}-histo\.csv$/i;
 async function pullSleepInbox(manual) {
   if (srcOf('sommeil') !== 'sante') return false;
   if (!manual && Date.now() - inboxTry < W_EVERY) return false;
@@ -2000,15 +2001,18 @@ async function pullSleepInbox(manual) {
     const files = (await r.json()).filter(f => f.type === 'file' && /^\d{4}-\d{2}-\d{2}.*\.csv$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
     if (!files.length) return false;
     const nights = {}, unknown = [];
-    let bad = 0;
+    let bad = 0, histo = null;
     for (const f of files) {
       const t = await ghFetch(`${base}/${encodeURIComponent(f.name)}`, { headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
       if (!t.ok) throw new Error(`GitHub ${t.status} (${f.name})`);
       const p = parseSleepCsv(await t.text());
       bad += p.bad; for (const u of p.unknown) if (!unknown.includes(u)) unknown.push(u);
-      const d0 = parseYmd(f.name.slice(0, 10)); d0.setDate(d0.getDate() - 7);
+      // Fichier <jour>-histo.csv (v91) : rattrapage ponctuel de 185 jours par une copie du raccourci.
+      const isHisto = SLEEP_HISTO_RE.test(f.name);
+      const d0 = parseYmd(f.name.slice(0, 10)); d0.setDate(d0.getDate() - (isHisto ? 186 : 7));
       const got = sleepNights(p.samples, ymd(d0));
       for (const [d, n] of Object.entries(got)) if (!nights[d] || nights[d].total <= n.total) nights[d] = n;
+      if (isHisto) { const ks = Object.keys(got).sort(); histo = { n: ks.length, from: ks[0] || null, to: ks[ks.length - 1] || null }; }
     }
     const now = Date.now(), last = files[files.length - 1].name;
     let added = 0;
@@ -2021,15 +2025,15 @@ async function pullSleepInbox(manual) {
         if (o && JSON.stringify(oo) === JSON.stringify(n)) continue;
         out[k] = { ...n, recvAt: now }; added++;
       }
-      const inbox = { at: now, file: last, bad, unknown };
-      const same = d.inbox && d.inbox.file === last && d.inbox.bad === bad && String(d.inbox.unknown) === String(unknown);
+      const inbox = { at: now, file: last, bad, unknown, histo: histo ? { at: now, ...histo } : d.inbox?.histo };
+      const same = !histo && d.inbox && d.inbox.file === last && d.inbox.bad === bad && String(d.inbox.unknown) === String(unknown);
       if (!added && same) return null;
       return { ...d, nights: out, inbox, src: 'sante', updatedAt: now };
     }, 'raccourci nuits');
     if (next) { sleepData = next; store(SLKEY, sleepData); }
     slog(`Raccourci : ${files.length} fichier${files.length > 1 ? 's' : ''}, ${plural(added, 'nuit')} rangée${added > 1 ? 's' : ''}`);
-    // Ménage : les fichiers des jours passés sont rangés dans sleep.json.
-    for (const f of files.filter(f => f.name.slice(0, 10) < today())) {
+    // Ménage : les fichiers des jours passés sont rangés dans sleep.json ; celui du rattrapage dès qu'il est rangé.
+    for (const f of files.filter(f => f.name.slice(0, 10) < today() || SLEEP_HISTO_RE.test(f.name))) {
       try {
         await ghFetch(`${base}/${encodeURIComponent(f.name)}`, { method: 'DELETE', headers: ghHeaders(), body: JSON.stringify({ message: `raccourci nuits : ${f.name} rangé`, sha: f.sha }) });
       } catch (e) { slog(`${f.name} non supprimé : ${e.message}`); }
@@ -2694,7 +2698,9 @@ function shortcutCards() {
           : inbox?.unknown?.length ? `Fichier reçu, mais aucune nuit reconnue (valeurs inconnues : ${inbox.unknown.join(', ')}).`
           : 'Aucune nuit reçue pour l\'instant. Termine la mise en place, puis lance le raccourci une première fois.'),
       h('a', { class: 'btn secondary', href: SHORTCUT_RUN }, 'Importer mes nuits maintenant'),
-      h('div', { class: 'sub' }, `Ouvre le raccourci « ${SHORTCUT_NAME} ». Reviens ensuite dans l'appli : la nuit apparaît à la synchro suivante.`)),
+      h('div', { class: 'sub' }, `Ouvre le raccourci « ${SHORTCUT_NAME} ». Reviens ensuite dans l'appli : la nuit apparaît à la synchro suivante.`),
+      ok ? [h('a', { class: 'sc-histo', href: '#/sources/raccourci/histo' }, 'Rattraper 6 mois d\'historique ›'),
+        h('div', { class: 'sub small' }, inbox?.histo ? `Fait le ${fmtDate(ymd(new Date(inbox.histo.at)))} : ${plural(inbox.histo.n, 'nuit')}` : 'Une fois, pour remplir tout de suite la courbe du temps éveillé sur 3 ou 6 mois.')] : null),
   ];
 }
 const sleepNightCount = () => Object.keys(sleepData?.nights || {}).length;
@@ -2752,6 +2758,7 @@ function viewSources() {
 // Guide pas à pas du raccourci « Nuits Muscu » (#/sources/raccourci, #/sources/raccourci/auto pour l'automatisation).
 // Les adresses sont celles du dépôt réglé dans la synchro, avec un bouton Copier.
 function viewShortcutGuide(part) {
+  if (part === 'histo') return viewShortcutHisto();
   setTab('set');
   const api = `https://api.github.com/repos/${cfg.owner || 'TON-COMPTE'}/${cfg.repo || 'muscu-data'}/contents/sleep/inbox/`;
   const copy = text => h('button', { type: 'button', class: 'btn small secondary sc-copy', onclick: async e => {
@@ -2815,6 +2822,33 @@ function viewShortcutGuide(part) {
     autoCard,
     h('p', { class: 'sub' }, 'Le jeton reste dans le raccourci, sur cet iPhone : ne partage pas ce raccourci. Pour le révoquer, supprime-le sur GitHub ; l\'appli garde son propre jeton.'));
   if (part === 'auto') requestAnimationFrame(() => autoCard.scrollIntoView({ block: 'start' }));
+}
+// Rattrapage ponctuel de 6 mois (#/sources/raccourci/histo, v91) : copie du raccourci qui envoie 185 jours
+// dans sleep/inbox/<jour>-histo.csv ; pullSleepInbox le range puis le supprime.
+const SHORTCUT_HISTO = `${SHORTCUT_NAME} historique`;
+function viewShortcutHisto() {
+  setTab('set');
+  const v = t => h('span', { class: 'sc-var' }, t);
+  const p = (...k) => h('p', {}, ...k);
+  const act = (n, title, ...body) => h('div', { class: 'card sc-act' },
+    h('div', { class: 'row' }, h('span', { class: 'sc-num b', 'aria-hidden': 'true' }, String(n)), h('b', {}, title)),
+    h('div', { class: 'sc-body' }, ...body));
+  const hi = sleepData?.inbox?.histo;
+  mount(
+    h('a', { class: 'back', href: '#/sources/raccourci' }, `‹ Raccourci « ${SHORTCUT_NAME} »`),
+    h('h1', {}, 'Rattraper 6 mois de nuits'),
+    h('p', { class: 'sub' }, `À faire une seule fois, après avoir installé « ${SHORTCUT_NAME} ». On en fait une copie qui envoie 185 jours au lieu de 8, on la lance à la main, puis on la supprime. Le raccourci du matin ne change pas.`),
+    act(1, 'Dupliquer le raccourci', p('Dans Raccourcis, appui long sur « ', SHORTCUT_NAME, ' » › ', h('b', {}, 'Dupliquer'), '. Renomme la copie « ', SHORTCUT_HISTO, ' ».')),
+    act(2, 'Modifier la copie (3 changements)',
+      p('Supprime les actions 3 et 4 (contrôle « déjà envoyé ce matin »).'),
+      p('Action 5 : filtre Date de début ', h('b', {}, 'est dans les 185 derniers jours'), '.'),
+      p('Action 9 : remplace tout le bloc par une action ', h('b', {}, 'Texte'), ' = ', v('Jour'), '-histo, puis ', h('b', {}, 'Définir une variable'), ' ', v('Fichier'), ' = ', v('Texte'), '.')),
+    act(3, 'La lancer une fois',
+      p('Touche la copie. Lecture de Santé et envoi : une à deux minutes, garde l\'écran allumé. La notification « Nuits envoyées à Muscu » confirme.'),
+      h('a', { class: 'btn', href: `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_HISTO)}` }, `Lancer « ${SHORTCUT_HISTO} »`)),
+    act(4, 'Revenir dans Muscu',
+      p('À la synchro suivante, l\'appli range les nuits dans l\'historique (une nuit déjà reçue n\'est pas écrasée par une plus courte), puis supprime le fichier. Tu peux ensuite supprimer la copie du raccourci.'),
+      hi ? h('div', { class: 'sc-ok' }, `Historique : ${plural(hi.n, 'nuit')} rangée${hi.n > 1 ? 's' : ''}${hi.from ? `, du ${fmtDate(hi.from)} au ${fmtDate(hi.to)}` : ''}`) : null));
 }
 const PERIODS = [['1m', '1 mois', 30], ['3m', '3 mois', 91], ['6m', '6 mois', 182], ['1a', '1 an', 365], ['all', 'Tout', null]];
 // Moyenne des valeurs sur les 7 jours qui finissent à t (points {t, v}).

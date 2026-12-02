@@ -789,3 +789,7 @@ body.salle .salle-plus { display: block; margin-top: 6px; padding: 8px 2px 0 18p
 .sl-aw-stats b.big { font-size: 26px; }
 .sl-aw-stats span { font-size: 13px; font-weight: 600; }
 @media (max-width: 760px) { .sl-aw.wide { grid-template-columns: 1fr; } .sl-aw-stats { border-left: 0; padding-left: 0; flex-direction: row; flex-wrap: wrap; } }
+/* Rattrapage 6 mois du raccourci (v91) */
+.sc-histo { display: block; font-weight: 600; margin-top: 12px; }
+.sc-act .btn { display: flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; margin-top: 8px; }
+.sc-ok { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
