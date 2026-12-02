@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '91 (rattrapage de 6 mois de nuits par une copie du raccourci)';
+const APP_VERSION = '92 (guide du rattrapage de 6 mois détaillé action par action)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -2834,17 +2834,49 @@ function viewShortcutHisto() {
     h('div', { class: 'row' }, h('span', { class: 'sc-num b', 'aria-hidden': 'true' }, String(n)), h('b', {}, title)),
     h('div', { class: 'sc-body' }, ...body));
   const hi = sleepData?.inbox?.histo;
+  // Chaque action du raccourci : garder, supprimer, changer ou ajouter (v92, maquette Éveil 4).
+  const TAGS = { keep: 'Garder', del: 'Supprimer', chg: 'Changer', add: 'Ajouter' };
+  const tag = k => h('span', { class: `sc-tag ${k}` }, TAGS[k]);
+  const row = (title, k, ...body) => h('div', { class: 'sc-row' }, h('div', { class: 'row between' }, h('b', {}, title), tag(k)), ...body);
+  const li = (...k) => h('li', {}, ...k);
   mount(
     h('a', { class: 'back', href: '#/sources/raccourci' }, `‹ Raccourci « ${SHORTCUT_NAME} »`),
     h('h1', {}, 'Rattraper 6 mois de nuits'),
     h('p', { class: 'sub' }, `À faire une seule fois, après avoir installé « ${SHORTCUT_NAME} ». On en fait une copie qui envoie 185 jours au lieu de 8, on la lance à la main, puis on la supprime. Le raccourci du matin ne change pas.`),
-    act(1, 'Dupliquer le raccourci', p('Dans Raccourcis, appui long sur « ', SHORTCUT_NAME, ' » › ', h('b', {}, 'Dupliquer'), '. Renomme la copie « ', SHORTCUT_HISTO, ' ».')),
-    act(2, 'Modifier la copie (3 changements)',
-      p('Supprime les actions 3 et 4 (contrôle « déjà envoyé ce matin »).'),
-      p('Action 5 : filtre Date de début ', h('b', {}, 'est dans les 185 derniers jours'), '.'),
-      p('Action 9 : remplace tout le bloc par une action ', h('b', {}, 'Texte'), ' = ', v('Jour'), '-histo, puis ', h('b', {}, 'Définir une variable'), ' ', v('Fichier'), ' = ', v('Texte'), '.')),
+    act(1, 'Dupliquer le raccourci',
+      p('Dans Raccourcis, appui long sur « ', SHORTCUT_NAME, ' » › ', h('b', {}, 'Dupliquer'), '. Ouvre la copie, touche son nom en haut › ', h('b', {}, 'Renommer'), ' : « ', SHORTCUT_HISTO, ' ».'),
+      h('p', { class: 'sub small' }, 'Le nom doit être exact : le bouton de l\'étape 3 l\'appelle par ce nom. Tout ce qui suit se fait dans la copie, jamais dans l\'original.')),
+    act(2, 'Modifier la copie, action par action',
+      h('div', { class: 'sc-tags' }, Object.keys(TAGS).map(tag)),
+      row('1 et 2 · Jeton, date du jour', 'keep'),
+      row('3 · Obtenir le contenu de l\'URL (GET)', 'del', p('Glisse l\'action vers la gauche › Supprimer. Elle vérifiait si le fichier du matin existait déjà.')),
+      row('4 · Si … ne contient pas Not Found', 'del',
+        p('Trois lignes à faire disparaître : ', h('b', {}, 'Si'), ', ', h('b', {}, 'Arrêter ce raccourci'), ' et ', h('b', {}, 'Fin du si'), '. Supprime le « Si », puis vérifie que les deux autres sont partis.'),
+        h('div', { class: 'sc-warn' }, 'Un « Arrêter ce raccourci » oublié fait s\'arrêter la copie sans rien envoyer.')),
+      row('5 · Rechercher des échantillons de santé', 'chg',
+        p('Filtre « Date de début est dans les ', h('s', {}, '8'), ' derniers jours » : touche le 8 et tape ', h('b', {}, '185'), '.'),
+        h('p', { class: 'sub small' }, 'Le reste ne bouge pas : Analyse du sommeil, ordre chronologique croissant, limite désactivée.')),
+      row('6, 7, 8 · Répéter, Combiner, base64', 'keep'),
+      row('9 · Nom du fichier', 'del', p('Supprime tout le bloc, en partant du bas :'),
+        h('ol', { class: 'sc-list' },
+          li('Définir une variable ', v('Fichier'), ' = ', v('Si le résultat')), li('Fin du si'), li('Texte ', v('Jour'), '-HHmm, puis Sinon'), li('Texte ', v('Jour')),
+          li('Si ', v('Date formatée'), ' est ', v('Jour')), li('Formater la date'), li('Obtenir les détails des échantillons de santé'), li('Obtenir l\'élément de la liste'))),
+      row('9 bis · Nouveau nom du fichier', 'add',
+        p('Juste après « Encoder en base64 », deux actions :'),
+        p(h('b', {}, 'Texte'), ' : insère la variable ', v('Jour'), ' (barre au-dessus du clavier), puis tape ', h('b', {}, '-histo'), ', sans espace.'),
+        h('div', { class: 'sc-show' }, 'Le champ affiche : ', v('Jour'), '-histo'),
+        p(h('b', {}, 'Définir une variable'), ' : nom ', v('Fichier'), ', valeur ', v('Texte'), ', celui de l\'action juste au-dessus (pas le Texte du jeton de l\'action 1).')),
+      row('10 · Obtenir le contenu de l\'URL (PUT)', 'keep',
+        p('Vérifie seulement que l\'URL finit par ', v('Fichier'), '.csv. Si la variable est vide ou rouge, touche-la et choisis à nouveau ', v('Fichier'), '.')),
+      row('11 · Afficher une notification', 'chg', p('Facultatif : texte « Historique envoyé à Muscu », pour la distinguer du raccourci du matin.'))),
+    h('div', { class: 'card sc-act' }, h('b', {}, 'La copie, une fois modifiée'),
+      h('ol', { class: 'sc-list' },
+        li('Texte (jeton) › variable ', v('Jeton')), li('Date actuelle, Formater la date › variable ', v('Jour')), li('Rechercher des échantillons de santé, ', h('b', {}, '185 jours')),
+        li('Répéter avec chaque élément'), li('Combiner le texte'), li('Encoder en base64'), li(h('b', {}, 'Texte ', v('Jour'), '-histo › variable ', v('Fichier'))),
+        li('Obtenir le contenu de l\'URL (PUT)'), li('Afficher une notification')),
+      h('p', { class: 'sub small' }, 'Pas d\'automatisation pour cette copie : elle se lance une seule fois, à la main. Le réglage Raccourcis › Avancé › Autoriser le partage de grandes quantités de données reste activé.')),
     act(3, 'La lancer une fois',
-      p('Touche la copie. Lecture de Santé et envoi : une à deux minutes, garde l\'écran allumé. La notification « Nuits envoyées à Muscu » confirme.'),
+      p('Lecture de Santé et envoi : une à deux minutes, garde l\'écran allumé. La notification confirme. En cas d\'échec, lance-la depuis l\'éditeur : l\'aperçu de l\'action PUT montre la réponse de GitHub.'),
       h('a', { class: 'btn', href: `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_HISTO)}` }, `Lancer « ${SHORTCUT_HISTO} »`)),
     act(4, 'Revenir dans Muscu',
       p('À la synchro suivante, l\'appli range les nuits dans l\'historique (une nuit déjà reçue n\'est pas écrasée par une plus courte), puis supprime le fichier. Tu peux ensuite supprimer la copie du raccourci.'),
