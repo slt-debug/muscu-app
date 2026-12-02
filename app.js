@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '89 (Corps › Sommeil : cette nuit, déroulé, mon réveil, 7 nuits, phases, ce qui change)';
+const APP_VERSION = '90 (Corps › Sommeil : courbe du temps éveillé par nuit sur 1, 3 ou 6 mois)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -2599,6 +2599,7 @@ function sleepNoteCard(d) {
     h('button', { class: 'btn', disabled: draft.n == null, onclick: () => { sleepSaveNote(d, { n: draft.n, tags: draft.tags, txt: draft.txt.trim() }); draft.dirty = false; redraw(); } }, 'Enregistrer'));
   return card;
 }
+const SLEEP_AW_PER = 'muscu.sleep.awPer'; // période de la courbe du temps éveillé (30, 90 ou 180 jours), propre au téléphone
 function viewSleep() {
   store(CORPS_SUB, 'sommeil'); setTab('corps');
   const nights = sleepData.nights || {}, d0 = today(), goal = sleepGoal();
@@ -2639,6 +2640,11 @@ function viewSleep() {
       SLEEP_PH.map(ph => sleepPhaseCard(last14, ph, 70)),
       h('p', { class: 'sub small' }, 'Zone grise : fourchette habituelle chez l\'adulte · pointillé : ta moyenne · barre foncée : nuit hors fourchette'),
     ] : null,
+    (() => {
+      const per = load(SLEEP_AW_PER, 30), S = sleepAwakeSeries(nights, d0, per);
+      return [h('div', { class: 'sl-head' }, h('b', {}, 'Temps éveillé par nuit'), h('small', {}, plural(S.n, 'nuit'))),
+        sleepAwakeCard(nights, d0, per, v => { store(SLEEP_AW_PER, v); viewSleep(); })];
+    })(),
     h('div', { class: 'sl-head' }, h('b', {}, 'Ce qui change tes nuits'), h('small', {}, '30 dernières nuits')),
     sleepCorCard(last30, sleepCtx()),
     h('a', { class: 'sl-link', href: dash, target: '_blank', rel: 'noopener' }, 'Régularité et périodes longues sur le dashboard ›'));

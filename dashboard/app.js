@@ -7,7 +7,7 @@
 // On recharge alors une fois tous les fichiers en contournant le cache ; sinon, message plutôt que page blanche.
 (() => {
   const ok = typeof rangeAt === 'function' && typeof perSetPlan === 'function' && typeof SET_MODES !== 'undefined'
-    && typeof TEMPLATES !== 'undefined' && typeof mergeData === 'function' && typeof CATALOG !== 'undefined' && typeof LIBRARY !== 'undefined' && typeof checkAccess === 'function' && typeof pingUsage === 'function' && typeof adherenceWeek === 'function' && typeof kgForReps === 'function' && typeof isPerso === 'function' && typeof setVolume === 'function' && typeof progApply === 'function' && typeof suppMerge === 'function' && typeof suppDue === 'function' && typeof sleepCorrelations === 'function' && typeof sleepStack === 'function';
+    && typeof TEMPLATES !== 'undefined' && typeof mergeData === 'function' && typeof CATALOG !== 'undefined' && typeof LIBRARY !== 'undefined' && typeof checkAccess === 'function' && typeof pingUsage === 'function' && typeof adherenceWeek === 'function' && typeof kgForReps === 'function' && typeof isPerso === 'function' && typeof setVolume === 'function' && typeof progApply === 'function' && typeof suppMerge === 'function' && typeof suppDue === 'function' && typeof sleepCorrelations === 'function' && typeof sleepStack === 'function' && typeof sleepAwakeCard === 'function';
   const FLAG = 'muscu.dash.refetch';
   let tried = false;
   try { tried = sessionStorage.getItem(FLAG) === '1'; if (ok) sessionStorage.removeItem(FLAG); else sessionStorage.setItem(FLAG, '1'); } catch { /* stockage indisponible */ }
@@ -1723,6 +1723,9 @@ function viewProgramHistory() {
 // Lecture seule de sleep.json (nuits importées par l'iPhone, notes « Mon réveil ») ; calculs et graphiques partagés
 // avec l'iPhone dans sleep.js. Seul l'objectif de sommeil (goals.json sommeil, en minutes) se règle ici.
 let sleepDoc = { nights: {}, notes: {} }, sleepErr = '', sleepPer = 14, sleepIdx = 0;
+// Période de la courbe du temps éveillé (30, 90 ou 180 jours), indépendante de la période de la page.
+const SLEEP_AW_KEY = 'muscu.dash.sleepAwPer';
+let sleepAwPer = (() => { try { return [30, 90, 180].includes(+localStorage.getItem(SLEEP_AW_KEY)) ? +localStorage.getItem(SLEEP_AW_KEY) : 30; } catch { return 30; } })();
 async function loadSleep() {
   try { const r = await api('/api/sleep'); sleepDoc = { nights: r.nights || {}, notes: r.notes || {}, inbox: r.inbox || null }; sleepErr = ''; }
   catch (e) { sleepErr = e.message; }
@@ -1810,6 +1813,8 @@ function viewSleep() {
       h('div', { class: 'row between sl-h' }, h('h2', {}, 'Chaque phase dans le temps'), h('span', { class: 'sub' }, 'zone grise : fourchette habituelle chez l\'adulte · pointillé : ta moyenne · barre foncée : hors fourchette')),
       h('div', { class: 'grid2' }, SLEEP_PH.map(ph => sleepPhaseCard(list, ph, 110, true))),
     ] : null,
+    h('div', { class: 'row between sl-h' }, h('h2', {}, 'Temps éveillé par nuit'), sleepAwakePer(sleepAwPer, v => { sleepAwPer = v; try { localStorage.setItem(SLEEP_AW_KEY, v); } catch { /* stockage indisponible */ } viewSleep(); })),
+    sleepAwakeCard(nights, d0, sleepAwPer, null, true),
     h('div', { class: 'grid2 sl-bottom' },
       h('div', {}, h('h2', {}, 'Régularité : coucher et lever'),
         h('div', { class: 'card sl-reg' }, regRows.length ? regRows : h('p', { class: 'sub' }, 'Aucune nuit sur cette période.'),

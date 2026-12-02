@@ -758,3 +758,34 @@ body.salle .salle-plus { display: block; margin-top: 6px; padding: 8px 2px 0 18p
 .sl-goal-set { gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); }
 .sl-goal-set small { display: block; color: var(--ink-2); font-size: 12px; }
 .sl-goal-set select { min-height: 40px; font: inherit; border-radius: 10px; border: 1px solid var(--axis); background: var(--field); color: var(--ink); padding: 0 8px; }
+/* Corps › Sommeil : temps éveillé par nuit (v90) */
+.sl-aw { display: flex; flex-direction: column; gap: 8px; }
+.sl-aw-per { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--field); border-radius: 10px; padding: 3px; }
+.sl-aw-per button { height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sl-aw-per button.on { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 700; }
+.sl-aw .sl-big { margin-top: 2px; }
+.sl-aw .sl-big b { font-size: 28px; }
+.sl-aw .down { color: var(--goal-ink); } .sl-aw .up { color: var(--good); }
+.sl-aw-svg { display: block; width: 100%; height: auto; }
+.sl-aw-band { fill: var(--ink); opacity: .06; }
+.sl-aw-grid { stroke: var(--grid); stroke-width: 1; fill: none; }
+.sl-aw-axis { stroke: var(--axis); stroke-width: 1; fill: none; }
+.sl-aw-raw { stroke: #F0997B; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; fill: none; opacity: .6; }
+.sl-aw-raw.dots { stroke-width: 6; opacity: .9; }
+.sl-aw-ma { stroke: var(--goal-ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+.sl-aw-lbl text { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.sl-aw-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); align-items: center; }
+.sl-aw-key i { display: inline-block; margin-right: 5px; vertical-align: -1px; }
+.sl-aw-key i.dot { width: 8px; height: 8px; border-radius: 4px; background: #F0997B; }
+.sl-aw-key i.ma { width: 14px; height: 3px; border-radius: 2px; background: var(--goal-ink); vertical-align: 2px; }
+.sl-aw-key i.band { width: 10px; height: 8px; background: color-mix(in srgb, var(--ink) 8%, transparent); border: 1px solid var(--grid); }
+.sl-aw-foot { border-top: 1px solid var(--grid); padding-top: 8px; margin: 0; }
+.sl-aw.wide { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; }
+.sl-aw-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sl-aw-stats { display: flex; flex-direction: column; gap: 14px; border-left: 1px solid var(--grid); padding-left: 20px; }
+.sl-aw-stats > div { display: flex; flex-direction: column; }
+.sl-aw-stats small { color: var(--ink-2); font-size: 13px; }
+.sl-aw-stats b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.sl-aw-stats b.big { font-size: 26px; }
+.sl-aw-stats span { font-size: 13px; font-weight: 600; }
+@media (max-width: 760px) { .sl-aw.wide { grid-template-columns: 1fr; } .sl-aw-stats { border-left: 0; padding-left: 0; flex-direction: row; flex-wrap: wrap; } }
