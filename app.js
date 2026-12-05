@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '95 (temps éveillé : moyenne de chaque semaine en paliers sur l\'histogramme)';
+const APP_VERSION = '96 (Sommeil › Dans le temps : durée, phases et temps éveillé, une barre par nuit et la moyenne de la semaine)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -2603,7 +2603,7 @@ function sleepNoteCard(d) {
     h('button', { class: 'btn', disabled: draft.n == null, onclick: () => { sleepSaveNote(d, { n: draft.n, tags: draft.tags, txt: draft.txt.trim() }); draft.dirty = false; redraw(); } }, 'Enregistrer'));
   return card;
 }
-const SLEEP_AW_PER = 'muscu.sleep.awPer'; // période de la courbe du temps éveillé (30, 90, 180 jours ou 'all'), propre au téléphone
+const SLEEP_AW_PER = 'muscu.sleep.awPer'; // période des graphiques « Dans le temps » (30, 90, 180 jours ou 'all'), propre au téléphone
 function viewSleep() {
   store(CORPS_SUB, 'sommeil'); setTab('corps');
   const nights = sleepData.nights || {}, d0 = today(), goal = sleepGoal();
@@ -2617,7 +2617,7 @@ function viewSleep() {
   const cycles = sleepCycles(n);
   const week = Array.from({ length: 7 }, (_, i) => { const d = sleepAddDays(d0, i - 6); return { d, n: nights[d] }; });
   const wk = week.filter(x => x.n), wAvg = wk.length ? wk.reduce((a, x) => a + sleepM(x.n.total), 0) / wk.length : null;
-  const last14 = sleepRange(nights, sleepAddDays(d0, -13), d0), last30 = sleepRange(nights, sleepAddDays(d0, -29), d0);
+  const last30 = sleepRange(nights, sleepAddDays(d0, -29), d0);
   const day3 = d => JOURS[parseYmd(d).getDay()].slice(0, 3);
   const dash = location.origin + location.pathname.replace(/[^/]*$/, '') + 'dashboard/#/corps/sommeil';
   mount(
@@ -2639,15 +2639,12 @@ function viewSleep() {
     sleepNoteCard(d0),
     h('div', { class: 'sl-head' }, h('b', {}, '7 dernières nuits'), wAvg != null ? h('small', {}, `moyenne ${sleepHm(wAvg)}`) : null),
     h('div', { class: 'card' }, sleepStack(week, 110, goal, day3), h('div', { class: 'sub small' }, `Pointillé orange : objectif ${sleepHm(goal)}`)),
-    last14.some(x => x.deep != null) ? [
-      h('div', { class: 'sl-head' }, h('b', {}, 'Chaque phase'), h('small', {}, '14 dernières nuits')),
-      SLEEP_PH.map(ph => sleepPhaseCard(last14, ph, 70)),
-      h('p', { class: 'sub small' }, 'Zone grise : fourchette habituelle chez l\'adulte · pointillé : ta moyenne · barre foncée : nuit hors fourchette'),
-    ] : null,
+    // Dans le temps (v96, maquette Sommeil 4) : durée, chaque phase et temps éveillé, une seule période.
     (() => {
-      const per = sleepAwakePerOk(load(SLEEP_AW_PER, 30)) ? load(SLEEP_AW_PER, 30) : 30, S = sleepAwakeSeries(nights, d0, per);
-      return [h('div', { class: 'sl-head' }, h('b', {}, 'Temps éveillé par nuit'), h('small', {}, plural(S.n, 'nuit'))),
-        sleepAwakeCard(nights, d0, per, v => { store(SLEEP_AW_PER, v); viewSleep(); })];
+      const per = sleepAwakePerOk(load(SLEEP_AW_PER, 30)) ? load(SLEEP_AW_PER, 30) : 30, S = sleepTrendSeries(nights, d0, per, 'total', goal);
+      return [h('div', { class: 'sl-head' }, h('b', {}, 'Dans le temps'), h('small', {}, plural(S.n, 'nuit'))),
+        sleepAwakePer(per, v => { store(SLEEP_AW_PER, v); viewSleep(); }),
+        sleepTrendCards(nights, d0, per, goal, false)];
     })(),
     h('div', { class: 'sl-head' }, h('b', {}, 'Ce qui change tes nuits'), h('small', {}, '30 dernières nuits')),
     sleepCorCard(last30, sleepCtx()),
