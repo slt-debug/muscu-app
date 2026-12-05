@@ -260,11 +260,12 @@ const SLEEP_TREND = [
 // Fourchette [bas, haut] en minutes d'une mesure (haut null = pas de plafond).
 const sleepTrendBand = (key, goal) => key === 'total' ? [goal || SLEEP_GOAL_DEF, null] : SLEEP_PH.find(p => p[0] === key)[4];
 function sleepTrendSeries(nights, d0, per, key, goal) {
-  const all = per === 'all';
-  if (all) {
-    const first = Object.keys(nights || {}).filter(d => d <= d0 && nights[d]?.total != null).sort()[0] || d0;
-    per = Math.max(2, Math.round((new Date(d0 + 'T12:00:00') - new Date(first + 'T12:00:00')) / 864e5) + 1);
-  }
+  // 'all' = de la première nuit reçue à aujourd'hui. Une période plus longue que l'historique commence elle aussi
+  // à la première nuit (v97) : pas d'axe vide avant le début des données.
+  const first = Object.keys(nights || {}).filter(d => d <= d0 && nights[d]?.total != null).sort()[0] || d0;
+  const span = Math.max(2, Math.round((new Date(d0 + 'T12:00:00') - new Date(first + 'T12:00:00')) / 864e5) + 1);
+  const all = per === 'all' || per > span;
+  if (all) per = span;
   const [lo, hi] = sleepTrendBand(key, goal);
   const isOut = v => v < lo || (hi != null && v > hi);
   const val = d => { const n = nights?.[d]; return n && n[key] != null ? sleepM(n[key]) : null; };

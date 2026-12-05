@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '96 (Sommeil › Dans le temps : durée, phases et temps éveillé, une barre par nuit et la moyenne de la semaine)';
+const APP_VERSION = '97 (Sommeil › Dans le temps : sur 3 et 6 mois, l\'axe commence à la première nuit reçue)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
