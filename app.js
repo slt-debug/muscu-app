@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '94 (temps éveillé en histogramme : une barre par nuit, moyenne sur 7 nuits)';
+const APP_VERSION = '95 (temps éveillé : moyenne de chaque semaine en paliers sur l\'histogramme)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
