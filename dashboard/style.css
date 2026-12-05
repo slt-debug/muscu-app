@@ -527,7 +527,7 @@ button.sc:disabled { cursor: default; outline: none; }
 .sub.small { font-size: 12.5px; }
 /* Corps › Sommeil : temps éveillé par nuit (v90) */
 .sl-aw { display: flex; flex-direction: column; gap: 8px; }
-.sl-aw-per { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--field); border-radius: 10px; padding: 3px; }
+.sl-aw-per { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--field); border-radius: 10px; padding: 3px; }
 .sl-aw-per button { height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .sl-aw-per button.on { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 700; }
 .sl-aw .sl-big { margin-top: 2px; }
@@ -556,4 +556,4 @@ button.sc:disabled { cursor: default; outline: none; }
 .sl-aw-stats b.big { font-size: 26px; }
 .sl-aw-stats span { font-size: 13px; font-weight: 600; }
 @media (max-width: 760px) { .sl-aw.wide { grid-template-columns: 1fr; } .sl-aw-stats { border-left: 0; padding-left: 0; flex-direction: row; flex-wrap: wrap; } }
-.sl-h .sl-aw-per { width: 300px; max-width: 100%; }
+.sl-h .sl-aw-per { width: 380px; max-width: 100%; }

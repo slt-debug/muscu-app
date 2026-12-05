@@ -271,8 +271,15 @@ function sleepCorCard(list, ctx) {
 // Minutes éveillé entre l'endormissement et le dernier réveil (champ awake), une valeur par jour de la période
 // (null si pas de nuit), moyenne glissante sur les 7 nuits précédentes (nuits reçues seulement), comparaison
 // avec la période d'avant (s'il y a au moins 5 nuits et un tiers de la période d'avant reçue), nuits au-dessus de la fourchette habituelle.
-const SLEEP_AWAKE_PERS = [[30, '1 mois'], [90, '3 mois'], [180, '6 mois']];
+// 'all' (v93, maquette Éveil 5) : de la première nuit reçue à aujourd'hui, sans comparaison.
+const SLEEP_AWAKE_PERS = [[30, '1 mois'], [90, '3 mois'], [180, '6 mois'], ['all', 'Tout']];
+const sleepAwakePerOk = v => SLEEP_AWAKE_PERS.some(p => p[0] === v);
 function sleepAwakeSeries(nights, d0, per) {
+  const all = per === 'all';
+  if (all) {
+    const first = Object.keys(nights || {}).filter(d => d <= d0 && nights[d]?.awake != null).sort()[0] || d0;
+    per = Math.max(2, Math.round((new Date(d0 + 'T12:00:00') - new Date(first + 'T12:00:00')) / 864e5) + 1);
+  }
   const val = d => { const n = nights?.[d]; return n && n.awake != null ? sleepM(n.awake) : null; };
   const mean = a => { const b = a.filter(x => x != null); return b.length ? b.reduce((s, x) => s + x, 0) / b.length : null; };
   const days = Array.from({ length: per }, (_, i) => { const d = sleepAddDays(d0, i - per + 1); return { d, v: val(d) }; });
@@ -281,10 +288,10 @@ function sleepAwakeSeries(nights, d0, per) {
   const band = SLEEP_PH.find(p => p[0] === 'awake')[4];
   const avg = mean(vals.map(x => x.v));
   const worst = vals.reduce((w, x) => !w || x.v > w.v ? x : w, null);
-  return { days, n: vals.length, avg, prevAvg: vals.length >= 5 && prev.length >= Math.max(5, per / 3) ? mean(prev) : null, out: vals.filter(x => x.v > band[1]).length, limit: band[1], worst };
+  return { days, all, first: vals[0]?.d || null, n: vals.length, avg, prevAvg: !all && vals.length >= 5 && prev.length >= Math.max(5, per / 3) ? mean(prev) : null, out: vals.filter(x => x.v > band[1]).length, limit: band[1], worst };
 }
-const sleepAwakePerLabel = per => per === 30 ? 'le mois' : `les ${per / 30} mois`;
-// Sélecteur 1 mois | 3 mois | 6 mois.
+const sleepAwakePerLabel = per => per === 'all' ? 'tout l\'historique' : per === 30 ? 'le mois' : `les ${per / 30} mois`;
+// Sélecteur 1 mois | 3 mois | 6 mois | Tout.
 function sleepAwakePer(per, onPer) {
   return h('div', { class: 'sl-aw-per', role: 'group', 'aria-label': 'Période de la courbe' }, SLEEP_AWAKE_PERS.map(([v, t]) =>
     h('button', { type: 'button', class: v === per ? 'on' : '', 'aria-pressed': String(v === per), onclick: () => onPer(v) }, t)));
@@ -297,16 +304,17 @@ function sleepAwakeChart(S, W, H, fine) {
   const top = Math.max(45, Math.ceil(Math.max(...S.days.map(x => x.v || 0)) / 15) * 15), step = top > 90 ? 30 : 15;
   const xs = i => X0 + i / (per - 1) * PW, ys = m => BOT - Math.min(m, top) / top * (BOT - TOP), f = n => n.toFixed(1);
   const line = key => { let p = '', pen = false; S.days.forEach((x, i) => { if (x[key] == null) { pen = false; return; } p += `${pen ? 'L' : 'M'}${f(xs(i))} ${f(ys(x[key]))}`; pen = true; }); return p; };
-  const dots = per <= 31;
+  const dots = per <= 62; // une nuit = un point jusqu'à 2 mois, ligne fine au-delà
   const raw = dots ? S.days.map((x, i) => x.v == null ? '' : `M${f(xs(i))} ${f(ys(x.v))}h0`).join('') : line('v');
   const yt = []; for (let g = 0; g <= top; g += step) yt.push(g);
   const xt = [];
   S.days.forEach((x, i) => {
     const [, mo, dd] = x.d.split('-').map(Number);
-    const tick = per <= 31 ? (per - 1 - i) % 7 === 0 : per <= 90 && fine ? dd === 1 || dd === 15 : dd === 1;
-    if (tick) xt.push(s('text', { x: f(xs(i)), y: H - 4, 'text-anchor': xs(i) > X0 + PW - 22 ? 'end' : xs(i) < X0 + 22 ? 'start' : 'middle' }, per <= 31 || fine && per <= 90 ? `${dd} ${SL_MOIS[mo - 1]}` : SL_MOIS[mo - 1]));
+    const mid = per <= 90 && (fine || S.all); // 1er et 15 du mois, avec le jour
+    const tick = per <= 31 ? (per - 1 - i) % 7 === 0 : mid ? dd === 1 || dd === 15 : dd === 1;
+    if (tick) xt.push(s('text', { x: f(xs(i)), y: H - 4, 'text-anchor': xs(i) > X0 + PW - 22 ? 'end' : xs(i) < X0 + 22 ? 'start' : 'middle' }, per <= 31 || mid ? `${dd} ${SL_MOIS[mo - 1]}` : SL_MOIS[mo - 1]));
   });
-  return s('svg', { class: 'sl-aw-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Temps éveillé par nuit sur ${SLEEP_AWAKE_PERS.find(p => p[0] === per)?.[1] || `${per} jours`} : moyenne ${sleepHm(S.avg)}, ${S.out} nuit${S.out > 1 ? 's' : ''} au-dessus de ${S.limit} min` },
+  return s('svg', { class: 'sl-aw-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Temps éveillé par nuit sur ${S.all ? 'tout l\'historique' : SLEEP_AWAKE_PERS.find(p => p[0] === per)?.[1] || `${per} jours`} : moyenne ${sleepHm(S.avg)}, ${S.out} nuit${S.out > 1 ? 's' : ''} au-dessus de ${S.limit} min` },
     s('rect', { class: 'sl-aw-band', x: X0, y: f(ys(S.limit)), width: PW, height: f(BOT - ys(S.limit)) }),
     s('path', { class: 'sl-aw-grid', d: yt.filter(g => g).map(g => `M${X0} ${f(ys(g))}H${X0 + PW}`).join('') }),
     s('path', { class: 'sl-aw-raw' + (dots ? ' dots' : ''), d: raw }),
@@ -319,7 +327,7 @@ function sleepAwakeCard(nights, d0, per, onPer, wide) {
   const S = sleepAwakeSeries(nights, d0, per);
   if (S.n < 2) return h('div', { class: 'card sl-aw' }, wide ? null : sleepAwakePer(per, onPer), h('p', { class: 'sub' }, 'Pas encore assez de nuits sur cette période : la courbe apparaît dès 2 nuits reçues.'));
   const d = S.prevAvg == null ? null : Math.round(S.avg - S.prevAvg);
-  const trend = d == null ? null : h('span', { class: d > 0 ? 'down' : d < 0 ? 'up' : 'sub' }, `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)} min vs ${sleepAwakePerLabel(per)} d'avant`);
+  const trend = S.all ? h('span', { class: 'sub' }, `depuis le ${sleepDay(S.first)}`) : d == null ? null : h('span', { class: d > 0 ? 'down' : d < 0 ? 'up' : 'sub' }, `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)} min vs ${sleepAwakePerLabel(per)} d'avant`);
   const outTxt = `${S.out} nuit${S.out > 1 ? 's' : ''} au-dessus de ${S.limit} min`;
   const legend = h('div', { class: 'sl-aw-key' },
     h('span', {}, h('i', { class: 'dot' }), 'une nuit'), h('span', {}, h('i', { class: 'ma' }), 'moyenne sur 7 nuits'),
@@ -336,6 +344,6 @@ function sleepAwakeCard(nights, d0, per, onPer, wide) {
       h('div', {}, h('small', {}, 'Moyenne par nuit'), h('b', { class: 'big' }, sleepHm(S.avg)), trend),
       h('div', {}, h('small', {}, `Nuits au-dessus de ${S.limit} min`), h('b', {}, `${S.out} sur ${S.n}`)),
       h('div', {}, h('small', {}, 'Nuit la plus agitée'), h('b', {}, sleepHm(S.worst.v)), h('small', {}, `nuit du ${sleepDay(sleepAddDays(wd, -1))} au ${sleepDay(wd)}`)),
-      h('div', {}, h('small', {}, 'Nuits reçues'), h('b', {}, `${S.n} sur ${per}`))));
+      h('div', {}, h('small', {}, 'Nuits reçues'), h('b', {}, `${S.n} sur ${S.days.length}`))));
 }
-if (typeof module !== 'undefined') module.exports = { sleepPhase, sleepWhen, parseSleepCsv, sleepNights, sleepYmd, SLEEP_GOAL_DEF, SLEEP_PH, SLEEP_TAGS, sleepM, sleepHm, sleepClock, sleepAddDays, sleepBedMin, sleepRange, sleepCycles, sleepHypNote, sleepPhaseStats, sleepRegularity, sleepCorrelations, sleepAwakeSeries, SLEEP_AWAKE_PERS };
+if (typeof module !== 'undefined') module.exports = { sleepPhase, sleepWhen, parseSleepCsv, sleepNights, sleepYmd, SLEEP_GOAL_DEF, SLEEP_PH, SLEEP_TAGS, sleepM, sleepHm, sleepClock, sleepAddDays, sleepBedMin, sleepRange, sleepCycles, sleepHypNote, sleepPhaseStats, sleepRegularity, sleepCorrelations, sleepAwakeSeries, SLEEP_AWAKE_PERS, sleepAwakePerOk };
