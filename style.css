@@ -796,6 +796,12 @@ body.salle .salle-plus { display: block; margin-top: 6px; padding: 8px 2px 0 18p
 .sl-aw .sl-dot { border-radius: 99px; margin-right: 2px; }
 .sl-tr-in { opacity: .4; }
 
+/* v99 : bouton de la carte Aujourd'hui qui ouvre la feuille « 7 derniers jours » (maquette Oublis B2). */
+.supp-week-btn { width: 100%; min-height: 46px; margin-top: 4px; border: 0; border-top: 1px solid var(--grid); background: none; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--accent); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.supp-week-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.supp-week-btn .miss-n { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); border-radius: 10px; padding: 1px 8px; font-size: 12px; }
+.supp-week-sheet .ok-btn { width: auto; min-height: 36px; padding: 0 18px; border-radius: 18px; }
+.supp-week-sheet .supp-legend { margin-top: 10px; }
 /* v98 : carte « 7 derniers jours » (maquette Oublis B), une case par complément et par jour, aujourd'hui à droite. */
 .supp-week { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px); gap: 2px 1px; align-items: center; padding: 8px 8px 8px 12px; }
 .supp-week .wk-h { text-align: center; font-size: 11px; line-height: 1.2; color: var(--ink-2); padding-bottom: 2px; }

@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '98 (compléments : carte des 7 derniers jours pour corriger un oubli)';
+const APP_VERSION = '99 (compléments : bouton « Corriger les 7 derniers jours », tableau dans une feuille)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -2434,6 +2434,37 @@ function suppToggle(it, d = today()) {
   suppTouch(() => { supp.log = supp.log || {}; supp.log[d] = { ...(supp.log[d] || {}), [it.id]: { on: !on, u: Date.now() } }; });
   viewNutrition();
 }
+// 7 derniers jours, aujourd'hui à la fin.
+const suppWeek = () => Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6));
+// Prises oubliées sur les 6 jours passés (aujourd'hui n'est pas encore un oubli).
+const suppWeekMiss = items => suppWeek().slice(0, 6).reduce((n, x) => n + items.filter(it => suppDue(it, x, isTrainDay(x)) && !suppTaken(supp, x, it.id)).length, 0);
+// Feuille « 7 derniers jours » (maquette Oublis B2) : une ligne par complément prévu au moins un jour, une case par jour ; toucher coche ou décoche.
+function openSuppWeek(items) {
+  if (document.querySelector('.sheet-wrap')) return;
+  const d = today(), week = suppWeek(), ini = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+  const tick = () => s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M3 7.5l2.6 2.6L11 4.5' }));
+  const grid = h('div', { class: 'card supp-week' });
+  const fill = () => {
+    const rows = items.map(it => ({ it, due: week.map(x => suppDue(it, x, isTrainDay(x))) })).filter(r => r.due.some(Boolean));
+    grid.replaceChildren(...[h('span', {}), week.map(x => h('span', { class: 'wk-h' + (x === d ? ' now' : '') }, ini[parseYmd(x).getDay()], h('br'), String(parseYmd(x).getDate()))),
+      rows.map(({ it, due }) => [h('span', { class: 'wk-name' }, it.name), week.map((x, i) => {
+        if (!due[i]) return h('span', { class: 'wk-c n', 'aria-label': `${it.name}, ${fmtDateLong(x)} : pas prévu` }, h('i'));
+        const on = suppTaken(supp, x, it.id), st = on ? 'ok' : x === d ? 'todo' : 'miss';
+        return h('button', { type: 'button', class: 'wk-c ' + st, 'aria-pressed': String(on), 'aria-label': `${it.name}, ${fmtDateLong(x)} : ${on ? 'pris' : 'pas pris'}`,
+          onclick: () => { suppTouch(() => { supp.log = supp.log || {}; supp.log[x] = { ...(supp.log[x] || {}), [it.id]: { on: !on, u: Date.now() } }; }); fill(); } }, h('i', {}, tick()));
+      })])].flat(Infinity));
+  };
+  fill();
+  // La page se redessine à la fermeture (cases du jour, barres des 30 jours, nombre d'oublis).
+  const close = () => { wrap.remove(); if (location.hash === '#/corps/nutrition') viewNutrition(); };
+  const wrap = h('div', { class: 'sheet-wrap' }, h('div', { class: 'dim', onclick: close }),
+    h('div', { class: 'sheet supp-week-sheet', role: 'dialog', 'aria-label': '7 derniers jours' }, h('span', { class: 'grab', 'aria-hidden': 'true' }),
+      h('div', { class: 'row between' }, h('h2', { style: 'margin:4px 0' }, '7 derniers jours'), h('button', { type: 'button', class: 'btn ok-btn', onclick: close }, 'OK')),
+      h('div', { class: 'sub', style: 'margin-bottom:10px' }, 'Touche une case pour cocher ou décocher une prise.'),
+      grid,
+      h('div', { class: 'supp-legend' }, h('span', {}, h('i', { class: 'ok r' }), 'pris'), h('span', {}, h('i', { class: 'miss r' }), 'oublié'), h('span', {}, h('i', { class: 'n r' }), 'pas prévu'))));
+  document.body.append(wrap);
+}
 function viewNutrition() {
   store(CORPS_SUB, 'nutrition'); setTab('corps');
   const d = today(), train = isTrainDay(d), items = suppItems();
@@ -2458,29 +2489,18 @@ function viewNutrition() {
       h('span', { class: 'supp-bars', role: 'img', 'aria-label': ok + miss ? `${ok} prises sur ${ok + miss} prévues en 30 jours` : 'aucune prise prévue en 30 jours' },
         days.map(x => h('i', { class: x })), h('small', {}, ok + miss ? `${Math.round(100 * ok / (ok + miss))} %` : '–')));
   };
-  // v98 (maquette Oublis B) : 7 derniers jours, une ligne par complément prévu au moins un jour, une case par jour, aujourd'hui à droite.
-  const week = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6));
-  const weekRows = items.map(it => ({ it, due: week.map(x => suppDue(it, x, isTrainDay(x))) })).filter(r => r.due.some(Boolean));
-  const ini = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-  const weekCard = weekRows.length ? [
-    h('div', { class: 'row between supp-h' }, h('h2', {}, '7 derniers jours'), h('span', { class: 'sub' }, 'touche une case pour corriger')),
-    h('div', { class: 'card supp-week' },
-      h('span', {}), week.map(x => h('span', { class: 'wk-h' + (x === d ? ' now' : '') }, ini[parseYmd(x).getDay()], h('br'), String(parseYmd(x).getDate()))),
-      weekRows.map(({ it, due }) => [h('span', { class: 'wk-name' }, it.name), week.map((x, i) => {
-        if (!due[i]) return h('span', { class: 'wk-c n', 'aria-label': `${it.name}, ${fmtDateLong(x)} : pas prévu` }, h('i'));
-        const on = suppTaken(supp, x, it.id), st = on ? 'ok' : x === d ? 'todo' : 'miss';
-        return h('button', { type: 'button', class: 'wk-c ' + st, 'aria-pressed': String(on), 'aria-label': `${it.name}, ${fmtDateLong(x)} : ${on ? 'pris' : 'pas pris'}`,
-          onclick: () => { const y = scrollY; suppToggle(it, x); scrollTo(0, y); } }, h('i', {}, tick()));
-      })])),
-    h('div', { class: 'supp-legend' }, h('span', {}, h('i', { class: 'ok r' }), 'pris'), h('span', {}, h('i', { class: 'miss r' }), 'oublié'), h('span', {}, h('i', { class: 'n r' }), 'pas prévu'))] : null;
+  // v99 (maquette Oublis B2) : le tableau des 7 derniers jours s'ouvre dans une feuille depuis un bouton de la carte Aujourd'hui.
+  const miss = suppWeekMiss(items);
+  const weekBtn = items.length ? h('button', { type: 'button', class: 'supp-week-btn', onclick: () => openSuppWeek(items) },
+    s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('rect', { x: 3, y: 5, width: 18, height: 16, rx: 2 }), s('path', { d: 'M3 10h18M8 3v4M16 3v4' })),
+    'Corriger les 7 derniers jours', miss ? h('span', { class: 'miss-n' }, `${miss} oubli${miss > 1 ? 's' : ''}`) : null) : null;
   mount(
     h('div', { class: 'row between' }, h('h1', {}, 'Corps'), syncChip()),
     corpsSeg('nutrition'),
     due.length ? h('div', { class: 'card supp-today' },
       h('div', { class: 'row between' }, h('b', {}, 'Aujourd\'hui'), h('span', { class: 'sub' }, `${done}/${due.length} pris`)),
-      SUPP_MOMENTS.map(([m, label]) => { const l = due.filter(it => it.moment === m); return l.length ? [h('div', { class: 'supp-moment' }, label), l.map(row)] : null; }))
-      : items.length ? h('div', { class: 'card sub' }, 'Aucune prise prévue aujourd\'hui.') : null,
-    weekCard,
+      SUPP_MOMENTS.map(([m, label]) => { const l = due.filter(it => it.moment === m); return l.length ? [h('div', { class: 'supp-moment' }, label), l.map(row)] : null; }), weekBtn)
+      : items.length ? h('div', { class: 'card supp-today' }, h('div', { class: 'sub' }, 'Aucune prise prévue aujourd\'hui.'), weekBtn) : null,
     h('div', { class: 'row between supp-h' }, h('h2', {}, 'Mes compléments'), items.length ? h('span', { class: 'sub' }, '30 derniers jours') : null),
     items.length ? [h('div', { class: 'card supp-list' }, items.map(line)),
       h('div', { class: 'supp-legend' }, h('span', {}, h('i', { class: 'ok' }), 'pris'), h('span', {}, h('i', { class: 'miss' }), 'oublié'), h('span', {}, h('i', { class: 'n' }), 'pas prévu'), h('span', {}, '· aujourd\'hui à droite'))]
