@@ -795,3 +795,20 @@ body.salle .salle-plus { display: block; margin-top: 6px; padding: 8px 2px 0 18p
 .sc-show { padding: 6px 10px; border-radius: 8px; font-size: 13px; background: var(--field); }
 .sl-aw .sl-dot { border-radius: 99px; margin-right: 2px; }
 .sl-tr-in { opacity: .4; }
+
+/* v98 : carte « 7 derniers jours » (maquette Oublis B), une case par complément et par jour, aujourd'hui à droite. */
+.supp-week { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px); gap: 2px 1px; align-items: center; padding: 8px 8px 8px 12px; }
+.supp-week .wk-h { text-align: center; font-size: 11px; line-height: 1.2; color: var(--ink-2); padding-bottom: 2px; }
+.supp-week .wk-h.now { color: var(--accent); font-weight: 700; }
+.supp-week .wk-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+.supp-week .wk-c { width: 30px; height: 38px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
+.supp-week button.wk-c { cursor: pointer; }
+.supp-week .wk-c i { width: 24px; height: 24px; border-radius: 50%; box-sizing: border-box; display: grid; place-items: center; }
+.supp-week .wk-c.n i { background: var(--field); }
+.supp-week .wk-c.ok i { background: var(--good); }
+.supp-week .wk-c.miss i { border: 2px solid var(--bad); background: var(--card, #fff); }
+.supp-week .wk-c.todo i { border: 2px solid var(--axis); }
+.supp-week .wk-c svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.supp-week .wk-c.ok svg { opacity: 1; }
+.supp-legend i.r { width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; }
+.supp-legend i.r.miss { background: none; border: 2px solid var(--bad); }

@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '97 (Sommeil › Dans le temps : sur 3 et 6 mois, l\'axe commence à la première nuit reçue)';
+const APP_VERSION = '98 (compléments : carte des 7 derniers jours pour corriger un oubli)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -2428,8 +2428,9 @@ function suppDays(it) {
     return suppTaken(supp, d, it.id) ? 'ok' : d === d0 ? 'n' : 'miss';
   });
 }
-function suppToggle(it) {
-  const d = today(), on = suppTaken(supp, d, it.id);
+// d : jour à cocher ou décocher (aujourd'hui par défaut ; v98 : un des 7 derniers jours depuis la carte de correction).
+function suppToggle(it, d = today()) {
+  const on = suppTaken(supp, d, it.id);
   suppTouch(() => { supp.log = supp.log || {}; supp.log[d] = { ...(supp.log[d] || {}), [it.id]: { on: !on, u: Date.now() } }; });
   viewNutrition();
 }
@@ -2457,6 +2458,21 @@ function viewNutrition() {
       h('span', { class: 'supp-bars', role: 'img', 'aria-label': ok + miss ? `${ok} prises sur ${ok + miss} prévues en 30 jours` : 'aucune prise prévue en 30 jours' },
         days.map(x => h('i', { class: x })), h('small', {}, ok + miss ? `${Math.round(100 * ok / (ok + miss))} %` : '–')));
   };
+  // v98 (maquette Oublis B) : 7 derniers jours, une ligne par complément prévu au moins un jour, une case par jour, aujourd'hui à droite.
+  const week = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6));
+  const weekRows = items.map(it => ({ it, due: week.map(x => suppDue(it, x, isTrainDay(x))) })).filter(r => r.due.some(Boolean));
+  const ini = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+  const weekCard = weekRows.length ? [
+    h('div', { class: 'row between supp-h' }, h('h2', {}, '7 derniers jours'), h('span', { class: 'sub' }, 'touche une case pour corriger')),
+    h('div', { class: 'card supp-week' },
+      h('span', {}), week.map(x => h('span', { class: 'wk-h' + (x === d ? ' now' : '') }, ini[parseYmd(x).getDay()], h('br'), String(parseYmd(x).getDate()))),
+      weekRows.map(({ it, due }) => [h('span', { class: 'wk-name' }, it.name), week.map((x, i) => {
+        if (!due[i]) return h('span', { class: 'wk-c n', 'aria-label': `${it.name}, ${fmtDateLong(x)} : pas prévu` }, h('i'));
+        const on = suppTaken(supp, x, it.id), st = on ? 'ok' : x === d ? 'todo' : 'miss';
+        return h('button', { type: 'button', class: 'wk-c ' + st, 'aria-pressed': String(on), 'aria-label': `${it.name}, ${fmtDateLong(x)} : ${on ? 'pris' : 'pas pris'}`,
+          onclick: () => { const y = scrollY; suppToggle(it, x); scrollTo(0, y); } }, h('i', {}, tick()));
+      })])),
+    h('div', { class: 'supp-legend' }, h('span', {}, h('i', { class: 'ok r' }), 'pris'), h('span', {}, h('i', { class: 'miss r' }), 'oublié'), h('span', {}, h('i', { class: 'n r' }), 'pas prévu'))] : null;
   mount(
     h('div', { class: 'row between' }, h('h1', {}, 'Corps'), syncChip()),
     corpsSeg('nutrition'),
@@ -2464,6 +2480,7 @@ function viewNutrition() {
       h('div', { class: 'row between' }, h('b', {}, 'Aujourd\'hui'), h('span', { class: 'sub' }, `${done}/${due.length} pris`)),
       SUPP_MOMENTS.map(([m, label]) => { const l = due.filter(it => it.moment === m); return l.length ? [h('div', { class: 'supp-moment' }, label), l.map(row)] : null; }))
       : items.length ? h('div', { class: 'card sub' }, 'Aucune prise prévue aujourd\'hui.') : null,
+    weekCard,
     h('div', { class: 'row between supp-h' }, h('h2', {}, 'Mes compléments'), items.length ? h('span', { class: 'sub' }, '30 derniers jours') : null),
     items.length ? [h('div', { class: 'card supp-list' }, items.map(line)),
       h('div', { class: 'supp-legend' }, h('span', {}, h('i', { class: 'ok' }), 'pris'), h('span', {}, h('i', { class: 'miss' }), 'oublié'), h('span', {}, h('i', { class: 'n' }), 'pas prévu'), h('span', {}, '· aujourd\'hui à droite'))]
