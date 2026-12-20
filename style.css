@@ -192,6 +192,11 @@ button.card.week { font: inherit; color: inherit; width: 100%; cursor: pointer; 
 .ex-head .count { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 14px; }
 .hint { font-size: 13px; color: var(--ink-2); margin: 8px 0 4px; }
 .hint b { color: var(--ink); }
+/* v101 : exercice fait hors programme depuis sa dernière séance prévue, non compté pour la progression */
+.ign-note { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); margin: 2px 0 6px; }
+.ign-note svg { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
+/* Points des ajouts (complément, remplaçant) sur la courbe de 1RM : creux, hors de la ligne de progression */
+.chart .dot.out { fill: var(--card); stroke: var(--ink-2); stroke-width: 2; }
 .set { display: grid; grid-template-columns: 14px 1fr 1fr 50px 44px; gap: 4px; align-items: center; margin: 6px 0; }
 .set .n { color: var(--muted); font-size: 14px; text-align: center; }
 .set .head { font-size: 12px; color: var(--muted); text-align: center; }

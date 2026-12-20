@@ -90,6 +90,8 @@ input[type=date] { width: 150px; }
 .chart .line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .dot { fill: var(--series-1); stroke: var(--surface); stroke-width: 2; }
 .chart .dot.raw { fill: var(--muted); }
+/* v101 : compléments et remplacements sur la courbe de 1RM, points creux hors de la ligne de progression */
+.chart .dot.out { fill: var(--card); stroke: var(--ink-2); stroke-width: 2; }
 .chart .cross { stroke: var(--axis); }
 .chart h3 { margin: 4px 8px; }
 .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--axis); border-radius: 8px; padding: 5px 8px; font-size: 13px; white-space: nowrap; transform: translate(-50%, -115%); box-shadow: 0 2px 8px rgba(0,0,0,.18); }

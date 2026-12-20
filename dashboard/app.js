@@ -6,7 +6,7 @@
 // Le cache du navigateur peut mêler un ancien fichier partagé (program.js…) à cet app.js récent : la page plante.
 // On recharge alors une fois tous les fichiers en contournant le cache ; sinon, message plutôt que page blanche.
 (() => {
-  const ok = typeof rangeAt === 'function' && typeof perSetPlan === 'function' && typeof SET_MODES !== 'undefined'
+  const ok = typeof rangeAt === 'function' && typeof exOrigin === 'function' && typeof perSetPlan === 'function' && typeof SET_MODES !== 'undefined'
     && typeof TEMPLATES !== 'undefined' && typeof mergeData === 'function' && typeof CATALOG !== 'undefined' && typeof LIBRARY !== 'undefined' && typeof checkAccess === 'function' && typeof pingUsage === 'function' && typeof adherenceWeek === 'function' && typeof kgForReps === 'function' && typeof isPerso === 'function' && typeof setVolume === 'function' && typeof progApply === 'function' && typeof suppMerge === 'function' && typeof suppDue === 'function' && typeof sleepCorrelations === 'function' && typeof sleepStack === 'function' && typeof sleepTrendCards === 'function' && typeof sleepAwakePerOk === 'function';
   const FLAG = 'muscu.dash.refetch';
   let tried = false;
@@ -209,8 +209,12 @@ function fmtMin(ms) { const m = Math.round(ms / 60e3); return m >= 60 ? `${Math.
 const fmtHour = t => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 function history(exId) {
   return liveSessions().filter(r => r.entries?.[exId]).sort((a, b) => a.date.localeCompare(b.date))
-    .map(r => ({ date: r.date, sets: doneSets(r.entries[exId]), load: r.entries[exId].load || null })).filter(x => x.sets.length);
+    .map(r => ({ date: r.date, name: r.name, sets: doneSets(r.entries[exId]), load: r.entries[exId].load || null,
+      origin: exOrigin(r, exId, programFor(r.date).sessions?.[r.name] || null) })).filter(x => x.sets.length);
 }
+// v101 (même règle que l'iPhone) : la progression d'un exercice ne lit que les séances où il était au programme.
+// Sans aucune séance au programme, on se rabat sur tout l'historique.
+function progHistory(exId) { const all = history(exId), p = all.filter(x => x.origin === 'prog'); return p.length ? p : all; }
 // Flèche de jugement de la charge (même rendu que l'appli iPhone) : une seule cochée à la fois, sans effet sur les charges proposées.
 function loadIcon(kind, on, onclick) {
   const up = kind === 'up';
@@ -220,8 +224,10 @@ function loadIcon(kind, on, onclick) {
 }
 const loadTag = l => l === 'up' ? h('span', { class: 'tag up' }, '↑ Légère') : l === 'down' ? h('span', { class: 'tag down' }, '↓ Lourde') : '–';
 function bestE1rm(sets) { const w = sets.filter(x => x.kg > 0); return w.length ? Math.max(...w.map(x => { const b = setBest(x); return e1rm(b.kg, b.reps); })) : null; }
-function e1rmPoints(exId) {
-  return history(exId).map(x => ({ t: parseYmd(x.date).getTime(), v: bestE1rm(x.sets), label: x.sets.map(z => setTxt(z, fmtKg)).join(' ') })).filter(p => p.v != null);
+// which : 'prog' (séances au programme, la ligne de progression), 'out' (compléments et remplacements), sinon tout.
+function e1rmPoints(exId, which) {
+  return history(exId).filter(x => !which || (which === 'prog') === (x.origin === 'prog'))
+    .map(x => ({ t: parseYmd(x.date).getTime(), v: bestE1rm(x.sets), label: x.sets.map(z => setTxt(z, fmtKg)).join(' ') + (EX_ORIGIN_TAG[x.origin] ? `, ${EX_ORIGIN_TAG[x.origin].toLowerCase()}` : '') })).filter(p => p.v != null);
 }
 function movingAvg(pts) {
   return pts.map(p => { const win = pts.filter(q => q.t <= p.t && q.t > p.t - 7 * 864e5); return { t: p.t, v: Math.round(win.reduce((a, q) => a + q.v, 0) / win.length * 10) / 10 }; });
@@ -253,13 +259,13 @@ function lineChart(series, unit, title, W = 560, H = 240, opts = {}) {
   for (const ser of [...series].reverse()) {
     const sorted = [...ser.points].sort((a, b) => a.t - b.t);
     if (ser.line !== false && sorted.length > 1) svg.append(s('polyline', { class: 'line', style: ser.color ? `stroke:${ser.color}` : null, points: sorted.map(p => `${X(p.t)},${Y(p.v)}`).join(' ') }));
-    for (const p of sorted) svg.append(s('circle', { class: 'dot' + (ser.raw ? ' raw' : ''), style: ser.color && !ser.raw ? `fill:${ser.color}` : null, cx: X(p.t), cy: Y(p.v), r: ser.raw ? 3 : 4 }));
+    for (const p of sorted) svg.append(s('circle', { class: 'dot' + (ser.raw ? ' raw' : '') + (ser.cls ? ' ' + ser.cls : ''), style: ser.color && !ser.raw ? `fill:${ser.color}` : null, cx: X(p.t), cy: Y(p.v), r: ser.raw ? 3 : 4 }));
   }
   const cross = s('line', { class: 'cross', y1: m.t, y2: H - m.b, visibility: 'hidden' });
   svg.append(cross);
   const tip = h('div', { class: 'tip', hidden: true });
   const wrap = h('div', { class: 'chart' }, title ? h('h3', {}, title) : null, svg, tip);
-  const lead = series[0].points.length ? series[0].points : pts;
+  const lead = opts.tipAll || !series[0].points.length ? pts : series[0].points; // opts.tipAll : survol de tous les points
   svg.addEventListener('pointermove', ev => {
     const r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) / r.width * W;
     let best = lead[0]; for (const p of lead) if (Math.abs(X(p.t) - vx) < Math.abs(X(best.t) - vx)) best = p;
@@ -270,7 +276,7 @@ function lineChart(series, unit, title, W = 560, H = 240, opts = {}) {
     tip.style.top = (Y(best.v) / H * sr.height + (sr.top - wr.top)) + 'px';
   });
   svg.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
-  if (series.length > 1) wrap.append(h('div', { class: 'legend' }, series.map(x => h('span', {}, h('i', { style: `background:${x.raw ? 'var(--muted)' : x.color || 'var(--series-1)'}` }), x.name))));
+  if (series.length > 1) wrap.append(h('div', { class: 'legend' }, series.map(x => h('span', {}, h('i', { style: x.cls === 'out' ? 'background:var(--card);box-shadow:inset 0 0 0 2px var(--ink-2)' : `background:${x.raw ? 'var(--muted)' : x.color || 'var(--series-1)'}` }), x.name))));
   return wrap;
 }
 
@@ -1185,10 +1191,12 @@ function viewExercises(selected) {
   const hist = history(id);
   const histBlock = !hist.length ? h('div', { class: 'card empty' }, 'Pas encore de données.')
     : (ex.group || GROUP[id]) === 'Cardio' ? cardioBlock(id, hist)
-    : [ex.kg === 0 || !e1rmPoints(id).length ? h('div', { class: 'card empty' }, 'Exercice au poids du corps : pas de courbe de 1RM.') : lineChart([{ name: '1RM estimé', points: e1rmPoints(id) }], 'kg', '1RM estimé (formule d\'Epley, meilleure série)', 760, 260),
+    : [ex.kg === 0 || !e1rmPoints(id).length ? h('div', { class: 'card empty' }, 'Exercice au poids du corps : pas de courbe de 1RM.')
+      : e1rmPoints(id, 'out').length ? lineChart([{ name: 'au programme (progression)', points: e1rmPoints(id, 'prog') }, { name: 'ajout ou remplacement', points: e1rmPoints(id, 'out'), line: false, cls: 'out' }], 'kg', '1RM estimé (formule d\'Epley, meilleure série)', 760, 260, { tipAll: true })
+      : lineChart([{ name: '1RM estimé', points: e1rmPoints(id) }], 'kg', '1RM estimé (formule d\'Epley, meilleure série)', 760, 260),
       h('div', { class: 'card', style: 'margin-top:12px' }, h('table', {},
         h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Séries (kg × reps)'), h('th', {}, 'Charge'), h('th', { class: 'num' }, '1RM estimé')),
-        [...hist].reverse().map(x => h('tr', {}, h('td', {}, fmtDate(x.date)), h('td', {}, x.sets.map(z => setTxt(z, fmtKg)).join('   ')), h('td', {}, loadTag(x.load)), h('td', { class: 'num' }, bestE1rm(x.sets) ? fmtKg(bestE1rm(x.sets)) : '–')))))];
+        [...hist].reverse().map(x => h('tr', {}, h('td', {}, fmtDate(x.date), EX_ORIGIN_TAG[x.origin] ? h('span', { class: 'extra-tag' }, EX_ORIGIN_TAG[x.origin]) : null), h('td', {}, x.sets.map(z => setTxt(z, fmtKg)).join('   ')), h('td', {}, loadTag(x.load)), h('td', { class: 'num' }, bestE1rm(x.sets) ? fmtKg(bestE1rm(x.sets)) : '–')))))];
   mount(h('div', { class: 'xlayout' },
     h('div', { class: 'card xlist' }, search, listBox),
     h('div', { class: 'xdetail' },
@@ -1201,7 +1209,8 @@ function viewExercises(selected) {
           variants.length ? h('div', { class: 'row' }, variants.map(v => h('a', { class: 'pill', href: '#/exercices/' + v }, all[v].name))) : h('div', { class: 'sub' }, '–'),
           h('div', { class: 'lbl' }, 'Conseillé'),
           h('div', { class: 'sub' }, `${repsLabel(ex)} · repos ${fmtRest(ex.rest)} · pas de ${fmtKg(ex.step)} kg${ex.note ? ' · ' + ex.note : ''}`))),
-      h('h2', {}, 'Historique'), histBlock)));
+      h('h2', {}, 'Historique'), histBlock,
+      hist.some(x => x.origin !== 'prog') ? h('p', { class: 'sub', style: 'margin-top:8px' }, 'Compléments et remplacements restent dans l\'historique et les records, mais ne font pas progresser la charge proposée au programme.') : null)));
   // Garde la ligne choisie visible dans la liste
   listBox.querySelector('.xi.on')?.scrollIntoView({ block: 'nearest' });
 }
@@ -1229,7 +1238,7 @@ function progExercises(prog) {
 }
 // Même règle que l'appli : toutes les séries à la charge max au haut de la fourchette => prêt à monter.
 function exStatus(ex) {
-  const hist = history(ex.id);
+  const hist = progHistory(ex.id);
   if (!hist.length) return { st: 'new' };
   const last = hist[hist.length - 1];
   const top = Math.max(...last.sets.map(x => x.kg)), atTop = last.sets.filter(x => x.kg === top);
@@ -1265,7 +1274,7 @@ function exRecord(ex, st) {
   return { kg, reps, date, fresh: date >= ymd(new Date(Date.now() - 30 * 864e5)), pr };
 }
 function spark(exId) {
-  const p = e1rmPoints(exId).slice(-8);
+  const p = (e1rmPoints(exId, 'prog').length ? e1rmPoints(exId, 'prog') : e1rmPoints(exId)).slice(-8);
   if (p.length < 2) return '';
   const v = p.map(x => x.v), lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
   return s('svg', { class: 'spark', viewBox: '0 0 80 22', 'aria-label': `1RM estimé de ${fmtKg(v[0])} à ${fmtKg(v[v.length - 1])} kg` },

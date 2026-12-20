@@ -163,6 +163,17 @@ function planEx(list, r, exId, defs) {
   const orig = list.find(x => r.swaps?.[x.id] === exId);
   return orig ? (defs && defs(exId)) || orig : null;
 }
+// Place d'un exercice dans une séance faite (v101, iPhone et dashboard) : 'prog' prévu au programme, 'extra' ajouté
+// en complément (entry.extra, ou absent du programme de ce jour-là pour les anciennes séances), 'swap' remplaçant
+// (valeur de r.swaps). list : exercices prévus pour cette séance à sa date (programFor), null si inconnu.
+// Seules les occurrences 'prog' font progresser la charge proposée de l'exercice du programme.
+function exOrigin(r, exId, list) {
+  if (r?.entries?.[exId]?.extra) return 'extra';
+  if (Object.values(r?.swaps || {}).includes(exId)) return 'swap';
+  if (list && !list.some(x => x.id === exId)) return 'extra';
+  return 'prog';
+}
+const EX_ORIGIN_TAG = { extra: 'Complément', swap: 'Remplaçant' };
 function adherenceWeek(sessions, programFor, ws, upTo, todayStr, defs) {
   const end = _ad(ws, 6), days = Array.from({ length: 7 }, (_, i) => _ad(ws, i)).filter(d => d <= upTo);
   const nDone = r => Object.values(r.entries || {}).reduce((n, e) => n + _done(e).length, 0);

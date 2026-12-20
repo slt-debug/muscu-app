@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '100 (remplacement : le lien « autres exercices » du même groupe fonctionne)';
+const APP_VERSION = '101 (ajouts hors progression : compléments et remplaçants ne font plus progresser l\'exercice du programme)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -78,11 +78,13 @@ function doneSets(entry) {
   return (entry?.sets || []).filter(x => x.done && x.reps > 0 && x.kg != null && x.kg >= 0);
 }
 // Historique d'un exercice, du plus ancien au plus récent (hors séance exclue).
+// origin (exOrigin, program.js) : 'prog' au programme, 'extra' complément, 'swap' remplaçant.
 function exHistory(exId, excludeId) {
   return Object.values(db.sessions)
     .filter(r => !r.deleted && r.id !== excludeId && r.entries?.[exId])
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(r => ({ date: r.date, sets: doneSets(r.entries[exId]), load: r.entries[exId].load || null }))
+    .map(r => ({ date: r.date, name: r.name, sets: doneSets(r.entries[exId]), load: r.entries[exId].load || null,
+      origin: exOrigin(r, exId, programFor(r.date).sessions?.[r.name] || null) }))
     .filter(x => x.sets.length);
 }
 function bestE1rm(sets) {
@@ -100,8 +102,40 @@ const cardioPente = sets => sets.map(x => x.pente).filter(v => v != null).pop() 
 const cardioVitesse = sets => sets.map(x => x.vitesse).filter(v => v != null).pop() ?? null;
 // Double progression : toutes les séries au haut de la fourchette => on monte la charge.
 // Cardio : une minute de plus à chaque séance, jusqu'au haut de la fourchette.
-function suggest(ex, excludeId) {
-  const hist = exHistory(ex.id, excludeId);
+// v101 : seules les séances où l'exercice était au programme font progresser sa charge. kind : 'prog' (exercice
+// prévu), 'extra' (complément) ou 'swap' (remplaçant). Un complément propose un repère sans progression ; un
+// remplaçant suit ses propres séances de remplacement, à défaut un repère. prev : séries de la séance de référence.
+function suggest(ex, excludeId, kind = 'prog') {
+  const all = exHistory(ex.id, excludeId), progH = all.filter(x => x.origin === 'prog');
+  if (kind === 'prog') {
+    const hist = progH.length ? progH : all, out = suggestFrom(ex, hist);
+    const lastProg = progH.at(-1), ignored = lastProg ? all.filter(x => x.origin !== 'prog' && x.date >= lastProg.date) : [];
+    return { ...out, prev: hist.at(-1)?.sets || [], ignored: ignored.length ? { last: ignored.at(-1), n: ignored.length } : null };
+  }
+  const own = all.filter(x => x.origin === kind);
+  if (kind === 'swap' && own.length) {
+    const out = suggestFrom(ex, own);
+    return { ...out, text: `En remplacement · ${out.text}`, prev: own.at(-1).sets };
+  }
+  // Repère : la dernière fois en complément (pour un complément), sinon au programme, sinon n'importe où.
+  const ref = (kind === 'extra' && own.at(-1)) || progH.at(-1) || all.at(-1);
+  const role = kind === 'swap' ? 'Remplaçant' : 'Ajouté hors programme';
+  if (!ref) { const out = suggestFrom(ex, []); return { ...out, prev: [] }; }
+  const where = ref.origin === 'prog' ? `au programme le ${fmtDate(ref.date)}` : `en ${ref.origin === 'swap' ? 'remplacement' : 'complément'} le ${fmtDate(ref.date)}`;
+  if (isCardio(ex) || isPerso(ex) || perSet(ex)) {
+    const out = suggestFrom(ex, [ref]);
+    return { ...out, text: `${role}, sans effet sur le programme. ${out.text}`, prev: ref.sets };
+  }
+  const top = Math.max(...ref.sets.map(x => x.kg)), atTop = ref.sets.filter(x => x.kg === top);
+  return { kg: top, reps: ex.lo, prev: ref.sets,
+    text: `Repère (${where}) : ${fmtKg(top)} kg × ${atTop.map(x => x.reps).join(', ')}. ${role} : choisis ta charge, elle ne changera pas celle du programme.` };
+}
+// « 10 kg × 8, 8, 8 » quand toutes les séries ont la même charge, sinon « 10×8, 12×6 ».
+const setsShort = sets => sets.length && !sets.some(x => x.loads) && sets.every(x => x.kg === sets[0].kg) ? `${fmtKg(sets[0].kg)} kg × ${sets.map(x => x.reps).join(', ')}` : sets.map(x => setTxt(x, fmtKg)).join(', ');
+// Rôle d'un exercice de la liste de séance (viewSession) : complément, remplaçant ou prévu.
+const sugKind = ex => ex.extra ? 'extra' : ex.swapOf ? 'swap' : 'prog';
+// Proposition à partir d'un historique donné (double progression, cardio, Perso, fourchettes par série).
+function suggestFrom(ex, hist) {
   if (isCardio(ex)) {
     const last = hist[hist.length - 1];
     if (!last) return { kg: 0, reps: ex.lo, pente: null, vitesse: null, text: `Première fois : ${ex.lo} min${hasSlope(ex) ? `, note la pente${hasSpeed(ex) ? ' et la vitesse' : ''} du tapis` : ''}.` };
@@ -483,14 +517,15 @@ function lineChart(series, unit, opt = {}) {
   for (const ser of [...series].reverse()) { // la série principale est dessinée en dernier, donc au-dessus
     const sorted = [...ser.points].sort((a, b) => a.t - b.t);
     if (ser.line !== false && sorted.length > 1) svg.append(s('polyline', { class: 'line', points: sorted.map(p => `${X(p.t)},${Y(p.v)}`).join(' ') }));
-    for (const p of sorted) svg.append(s('circle', { class: 'dot' + (ser.raw ? ' raw' : ''), cx: X(p.t), cy: Y(p.v), r: ser.raw ? 3 : 4 }));
+    for (const p of sorted) svg.append(s('circle', { class: 'dot' + (ser.raw ? ' raw' : '') + (ser.cls ? ' ' + ser.cls : ''), cx: X(p.t), cy: Y(p.v), r: ser.raw ? 3 : 4 }));
   }
   const cross = s('line', { class: 'cross', y1: m.t, y2: H - m.b, visibility: 'hidden' });
   svg.append(cross);
   const wrap = h('div', { class: 'chart', style: opt.color ? `--series-1:${opt.color}` : null }, svg);
   const tip = h('div', { class: 'tip', hidden: true });
   wrap.append(tip);
-  const lead = series[0].points.length ? series[0].points : pts;
+  // opt.tipAll : le survol montre aussi les points des autres séries (ajouts sur la courbe de 1RM).
+  const lead = opt.tipAll || !series[0].points.length ? pts : series[0].points;
   const move = ev => {
     const r = svg.getBoundingClientRect();
     const vx = (ev.clientX - r.left) / r.width * W;
@@ -507,7 +542,7 @@ function lineChart(series, unit, opt = {}) {
   svg.addEventListener('pointerdown', move);
   svg.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
   if (series.length > 1) {
-    wrap.append(h('div', { class: 'legend' }, series.map(x => h('span', {}, h('i', { style: `background:${x.raw ? 'var(--muted)' : 'var(--series-1)'}` }), x.name))));
+    wrap.append(h('div', { class: 'legend' }, series.map(x => h('span', {}, h('i', { style: x.cls === 'out' ? 'background:var(--card);box-shadow:inset 0 0 0 2px var(--ink-2)' : `background:${x.raw ? 'var(--muted)' : 'var(--series-1)'}` }), x.name))));
   }
   return wrap;
 }
@@ -713,7 +748,7 @@ function viewSession(name, date) {
   if (!list.length) return go('#/');
   if (cfg.awake !== false) keepAwake(true);
   const total = list.reduce((n, ex) => n + ex.sets, 0);
-  const sugs = Object.fromEntries(list.map(ex => [ex.id, suggest(ex, id)]));
+  const sugs = Object.fromEntries(list.map(ex => [ex.id, suggest(ex, id, sugKind(ex))]));
   if (ui.openEx) { ui.active = ui.openEx; ui.openEx = null; } // lien « Voir la séance » d'un écart
   if (ui.active && !list.some(ex => ex.id === ui.active)) ui.active = undefined;
   if (ui.active === undefined) {
@@ -740,6 +775,10 @@ function viewSession(name, date) {
       h('div', { class: 'ex-top' }, head, h('button', { class: 'qbtn', 'aria-label': `Fiche de l'exercice ${ex.name}`, onclick: () => openFiche(ex, id) }, '?')));
     if (!open) return card;
     card.append(h('div', { class: 'hint' }, sugs[ex.id].text));
+    // Exercice fait hors programme depuis sa dernière séance prévue : rappel qu'il n'a pas compté pour la progression.
+    const ign = sugs[ex.id].ignored;
+    if (ign) card.append(h('div', { class: 'ign-note' }, s('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, s('circle', { cx: 8, cy: 8, r: 6.5 }), s('path', { d: 'M8 7v4.2M8 4.6v.2' })),
+      h('span', {}, `${ign.last.origin === 'swap' ? 'Le remplacement' : 'Le complément'} du ${fmtDate(ign.last.date)} (${ign.last.name}, ${setsShort(ign.last.sets)})${ign.n > 1 ? ` et ${ign.n - 1} autre${ign.n > 2 ? 's' : ''}` : ''} ${ign.n > 1 ? 'ne sont' : 'n\'est'} pas pris en compte : seules les séances où l'exercice est au programme font progresser la charge.`)));
     // Après une série validée : chrono, minuteur de repos, passage à l'exercice suivant quand tout est fait.
     const onValidated = () => {
       const c = db.sessions[id].clock;
@@ -765,7 +804,7 @@ function viewSession(name, date) {
       : h('div', { class: 'set' + (perSet(ex) ? ' ps' : '') }, h('span'), h('span', { class: 'head' }, 'kg'), h('span', { class: 'head' }, 'reps'), h('span', { class: 'head' }, 'réserve'), h('span')));
     // Séries de la dernière séance de cet exercice : chaque valeur qui en diffère (même numéro de série)
     // s'affiche en orange avec l'écart, pour voir ce qui change et fait un éventuel record.
-    const prevSets = exHistory(ex.id, id).at(-1)?.sets || [];
+    const prevSets = sugs[ex.id].prev || [];
     if (!isPerso(ex) || isCardio(ex)) entry.sets.forEach((st, i) => {
       const save1 = () => commit(date, name, ex, entry);
       const kgIn = h('input', { type: 'text', inputmode: 'decimal', value: st.kg == null ? '' : fmtKg(st.kg), 'aria-label': 'Charge en kg' });
@@ -998,7 +1037,7 @@ function openFiche(ex, sessionRecId) {
       h('div', { class: 'grid2', style: 'margin-top:10px' },
         fw ? link(fw, 'Fiche Fitwill ↗', '') : null,
         link(youtubeUrl(lib, ex.name), 'Vidéos YouTube ↗', 'secondary')),
-      h('p', { class: 'sub', style: 'margin-top:10px' }, suggest(ex, sessionRecId).text),
+      h('p', { class: 'sub', style: 'margin-top:10px' }, suggest(ex, sessionRecId, sugKind(ex)).text),
       h('button', { class: 'btn secondary', style: 'margin-top:8px', onclick: close }, 'Fermer')));
   document.body.append(wrap);
 }
@@ -1030,7 +1069,7 @@ function unswapExercise(date, name, ex, toId) {
 function addExtra(date, name, exId) {
   const ex = EXERCISES[exId], rec = sessionRec(date, name);
   if (!ex || rec.entries[exId]) return;
-  const entry = entryFor(ex, null, suggest(ex, rec.id));
+  const entry = entryFor(ex, null, suggest(ex, rec.id, 'extra'));
   entry.extra = true;
   commit(date, name, ex, entry);
 }
@@ -1350,16 +1389,22 @@ function viewExercise(exId) {
       h('table', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Durée (min)'), hasSlope(ex) ? h('th', {}, 'Pente (%)') : null, hasSpeed(ex) ? h('th', {}, 'Vitesse (km/h)') : null),
         [...hist].reverse().map(x => { const p = cardioPente(x.sets), v = cardioVitesse(x.sets); return h('tr', {}, h('td', {}, fmtDate(x.date)), h('td', {}, String(cardioMinutes(x.sets))),
           hasSlope(ex) ? h('td', {}, p != null ? fmtKg(p) : '–') : null, hasSpeed(ex) ? h('td', {}, v != null ? fmtKg(v) : '–') : null); }))) : null);
-  const pts = hist.map(x => ({ t: parseYmd(x.date).getTime(), v: bestE1rm(x.sets), label: x.sets.map(s2 => setTxt(s2, fmtKg)).join(' ') })).filter(p => p.v != null);
+  // v101 : la ligne suit les séances au programme (celles qui font progresser) ; les ajouts sont des points creux à part.
+  const ptOf = x => ({ t: parseYmd(x.date).getTime(), v: bestE1rm(x.sets), label: x.sets.map(s2 => setTxt(s2, fmtKg)).join(' ') + (EX_ORIGIN_TAG[x.origin] ? `, ${EX_ORIGIN_TAG[x.origin].toLowerCase()}` : '') });
+  const pts = hist.filter(x => x.origin === 'prog').map(ptOf).filter(p => p.v != null);
+  const outPts = hist.filter(x => x.origin !== 'prog').map(ptOf).filter(p => p.v != null);
+  const series = outPts.length ? [{ name: 'au programme (progression)', points: pts }, { name: 'ajout ou remplacement', points: outPts, line: false, cls: 'out' }] : [{ name: '1RM estimé', points: pts }];
   mount(
     // Ouvert depuis une séance ou depuis la liste des exercices : on revient d'où l'on vient.
     exFrom.startsWith('#/seance/') ? h('a', { href: exFrom }, '‹ Séance') : h('a', { href: '#/historique/exercices' }, '‹ Exercices'),
     h('h1', {}, ex.name),
     h('div', { class: 'sub' }, '1RM estimé par séance (formule d\'Epley, meilleure série)'),
-    pts.length ? lineChart([{ name: '1RM estimé', points: pts }], 'kg') : h('p', { class: 'muted' }, hist.length ? 'Exercice au poids du corps : pas de courbe de 1RM.' : 'Pas encore de données.'),
+    pts.length + outPts.length ? lineChart(series, 'kg', { tipAll: true }) : h('p', { class: 'muted' }, hist.length ? 'Exercice au poids du corps : pas de courbe de 1RM.' : 'Pas encore de données.'),
     h('details', { open: true }, h('summary', {}, 'Détail des séances'),
       h('table', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Séries (kg × reps)'), h('th', {}, 'Charge')),
-        [...hist].reverse().map(x => h('tr', {}, h('td', {}, fmtDate(x.date)), h('td', {}, x.sets.map(s2 => setTxt(s2, fmtKg)).join('  ')), h('td', {}, loadTag(x.load)))))));
+        [...hist].reverse().map(x => h('tr', {}, h('td', {}, fmtDate(x.date), EX_ORIGIN_TAG[x.origin] ? h('span', { class: 'extra-tag' }, EX_ORIGIN_TAG[x.origin]) : null),
+          h('td', {}, x.sets.map(s2 => setTxt(s2, fmtKg)).join('  ')), h('td', {}, loadTag(x.load)))))),
+    outPts.length || hist.some(x => x.origin !== 'prog') ? h('p', { class: 'sub' }, 'Compléments et remplacements restent dans l\'historique et les records, mais ne font pas progresser la charge proposée au programme.') : null);
 }
 
 // Mensurations suivies en plus du poids. La clé est celle stockée dans data.json.
