@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '99 (compléments : bouton « Corriger les 7 derniers jours », tableau dans une feuille)';
+const APP_VERSION = '100 (remplacement : le lien « autres exercices » du même groupe fonctionne)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');
@@ -1115,7 +1115,7 @@ function openSwap(ex, sessionRecId, taken, onPick) {
     }
     box.replaceChildren(...[
       variants.length ? h('div', { class: 'lbl' }, 'Alternatives conseillées') : null, ...variants.map(option),
-      !same.length ? null : showAll ? [h('div', { class: 'lbl' }, `Même groupe (${group})`), ...same.map(option)]
+      !same.length ? null : showAll ? [h('div', { class: 'lbl' }, `Même groupe (${group})`), ...same.map(c => option(c.id))]
         : h('button', { class: 'linkbtn', onclick: () => { showAll = true; fill(); } }, `+ ${same.length} autres exercices (${group})`),
     ].flat().filter(Boolean));
   };
