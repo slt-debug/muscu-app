@@ -2,7 +2,7 @@
 /* Muscu : suivi de séances. Données en local (localStorage), synchronisées via un dépôt GitHub privé. */
 
 // ---------- Utilitaires ----------
-const APP_VERSION = '103 (nouveaux exercices : développé couché machine, oiseau double poulie)';
+const APP_VERSION = '104 (nouvel exercice : extension triceps poulie haute à un bras ; kickback renommé)';
 // Quelques consignes diffèrent sur Android (installation, appli de pas).
 const ANDROID = /Android/i.test(navigator.userAgent);
 const app = document.getElementById('app');

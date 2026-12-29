@@ -47,7 +47,8 @@ const CATALOG = [
   { id: 'c_curlbarre', name: 'Curl barre EZ', group: 'Bras', sets: 3, lo: 8, hi: 10, rest: 90, step: 2.5 },
   { id: 'c_curlpoulie', name: 'Curl poulie basse', group: 'Bras', sets: 3, lo: 12, hi: 15, rest: 60, step: 2.5 },
   { id: 'c_barrefront', name: 'Barre au front (EZ)', group: 'Bras', sets: 3, lo: 8, hi: 10, rest: 90, step: 2.5 },
-  { id: 'c_kickback', name: 'Extension triceps un bras poulie', group: 'Bras', sets: 3, lo: 12, hi: 15, rest: 60, step: 1.25, note: 'Par bras' },
+  { id: 'c_tri1bras', name: 'Extension triceps poulie haute à un bras', group: 'Bras', sets: 3, lo: 10, hi: 12, rest: 60, step: 1.25, note: 'Charge par bras' },
+  { id: 'c_kickback', name: 'Kickback triceps poulie', group: 'Bras', sets: 3, lo: 12, hi: 15, rest: 60, step: 1.25, note: 'Par bras' },
   { id: 'c_pupitre', name: 'Curl pupitre', group: 'Bras', sets: 3, lo: 10, hi: 12, rest: 60, step: 2.5, note: 'Barre EZ ou haltère' },
   // Jambes
   { id: 'squat', name: 'Squat barre (rack)', group: 'Jambes', sets: 4, lo: 6, hi: 8, rest: 180, step: 2.5, note: 'Smith machine en alternative' },
