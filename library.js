@@ -6,7 +6,7 @@ const LIBRARY = {
   // ---------- Pecs ----------
   dc: { machine: 'Bench press', muscles: ['Pectoraux'], secondary: ['Triceps', 'Avant d\'épaule'], fw: '0025/barbell-bench-press', yt: 'barbell bench press form',
     steps: ['Allongé, yeux sous la barre, pieds à plat au sol.', 'Omoplates serrées et basses, léger cambré naturel.', 'Descends la barre au bas des pectoraux, coudes à environ 45° du buste.', 'Pousse en ramenant la barre au-dessus des épaules.'],
-    errors: ['Coudes écartés à 90° (épaules exposées).', 'Fesses qui décollent du banc.', 'Barre qui rebondit sur la poitrine.'], variants: ['c_dch', 'c_presspec', 'inc'] },
+    errors: ['Coudes écartés à 90° (épaules exposées).', 'Fesses qui décollent du banc.', 'Barre qui rebondit sur la poitrine.'], variants: ['c_dch', 'c_dcmach', 'c_presspec', 'inc'] },
   inc: { machine: 'Banc incliné + haltères', muscles: ['Haut des pectoraux'], secondary: ['Avant d\'épaule', 'Triceps'], fw: '2441/dumbbell-incline-bench-press', yt: 'incline dumbbell press form',
     steps: ['Banc incliné à 30-45°, haltères posés sur les cuisses puis amenés aux épaules.', 'Omoplates serrées, poitrine sortie.', 'Pousse vers le haut en rapprochant légèrement les haltères.', 'Descends lentement jusqu\'à sentir l\'étirement des pectoraux.'],
     errors: ['Banc trop redressé : le travail passe aux épaules.', 'Haltères qui s\'entrechoquent en haut.'], variants: ['incb', 'c_dcsmith', 'c_presspec'] },
@@ -19,6 +19,9 @@ const LIBRARY = {
   c_dch: { machine: 'Banc plat + haltères', muscles: ['Pectoraux'], secondary: ['Triceps', 'Avant d\'épaule'], fw: '0289/dumbbell-bench-press', yt: 'dumbbell bench press form',
     steps: ['Allongé sur banc plat, haltères au-dessus de la poitrine.', 'Omoplates serrées.', 'Descends les haltères sur les côtés de la poitrine, coudes à 45°.', 'Pousse en rapprochant les haltères.'],
     errors: ['Descendre trop bas en perdant la tension.', 'Poignets cassés vers l\'arrière.'], variants: ['dc', 'c_presspec'] },
+  c_dcmach: { machine: 'Lying chest press / Bench press machine', muscles: ['Pectoraux'], secondary: ['Triceps', 'Avant d\'épaule'], fw: null, yt: 'lying chest press machine form',
+    steps: ['Allongé, poignées au niveau du milieu des pectoraux, pieds à plat au sol.', 'Omoplates serrées et basses.', 'Descends lentement, coudes à environ 45° du buste.', 'Pousse sans verrouiller les coudes.'],
+    errors: ['Poignées trop haut, vers le cou.', 'Fesses qui décollent du banc.', 'Charge qui rebondit en bas.'], variants: ['dc', 'c_dch', 'c_presspec'] },
   c_presspec: { machine: 'Chest press', muscles: ['Pectoraux'], secondary: ['Triceps', 'Avant d\'épaule'], fw: '0576/lever-chest-press', yt: 'machine chest press form',
     steps: ['Siège réglé pour que les poignées soient à hauteur du milieu de la poitrine.', 'Dos plaqué, omoplates serrées.', 'Pousse sans verrouiller les coudes en fin de mouvement.', 'Reviens lentement jusqu\'à l\'étirement.'],
     errors: ['Poignées trop hautes (épaules sollicitées).', 'Décoller le dos du dossier.'], variants: ['dc', 'c_dch'] },

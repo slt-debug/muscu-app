@@ -10,6 +10,7 @@ const CATALOG = [
   { id: 'incb', name: 'Développé incliné barre ou machine', group: 'Pecs', sets: 4, lo: 8, hi: 10, rest: 150, step: 2.5 },
   { id: 'fly', name: 'Butterfly ou écartés poulie', group: 'Pecs', sets: 3, lo: 12, hi: 15, rest: 90, step: 2.5 },
   { id: 'c_dch', name: 'Développé couché haltères', group: 'Pecs', sets: 3, lo: 8, hi: 10, rest: 120, step: 2, note: 'Charge par main' },
+  { id: 'c_dcmach', name: 'Développé couché machine', group: 'Pecs', sets: 3, lo: 8, hi: 10, rest: 120, step: 2.5, note: 'Allongé sur le dos' },
   { id: 'c_presspec', name: 'Presse pectoraux (machine)', group: 'Pecs', sets: 3, lo: 8, hi: 12, rest: 120, step: 2.5 },
   { id: 'c_crossover', name: 'Écartés poulie haute (crossover)', group: 'Pecs', sets: 3, lo: 12, hi: 15, rest: 90, step: 2.5 },
   { id: 'c_dcsmith', name: 'Développé incliné Smith machine', group: 'Pecs', sets: 3, lo: 8, hi: 10, rest: 120, step: 2.5 },
