@@ -31,6 +31,7 @@ const CATALOG = [
   { id: 'c_ohpmach', name: 'Développé épaules (machine)', group: 'Épaules', sets: 3, lo: 8, hi: 10, rest: 120, step: 2.5 },
   { id: 'c_latpoulie', name: 'Élévations latérales poulie', group: 'Épaules', sets: 3, lo: 12, hi: 15, rest: 60, step: 1.25, note: 'Par bras' },
   { id: 'c_reardelt', name: 'Oiseau machine (rear delt)', group: 'Épaules', sets: 3, lo: 12, hi: 15, rest: 60, step: 2.5 },
+  { id: 'c_rearpoulie', name: 'Oiseau double poulie (câbles croisés)', group: 'Épaules', sets: 3, lo: 12, hi: 15, rest: 60, step: 1.25, note: 'Charge par bras' },
   { id: 'c_facepull', name: 'Face pull poulie', group: 'Épaules', sets: 3, lo: 15, hi: 20, rest: 60, step: 2.5 },
   { id: 'c_latfront', name: 'Élévations latérales et frontales', group: 'Épaules', sets: 3, lo: 12, hi: 15, rest: 60, step: 1, note: 'Haltères, charge par main' },
   { id: 'c_upright', name: 'Upright row penché', group: 'Épaules', sets: 3, lo: 10, hi: 15, rest: 60, step: 2.5 },
